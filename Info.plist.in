@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.igorsyrbu.openboard</string>
-<key>CFBundleName</key><string>OpenBoard</string>
-<key>CFBundleDisplayName</key><string>OpenBoard</string>
-<key>CFBundleExecutable</key><string>OpenBoard</string>
+<key>CFBundleIdentifier</key><string>com.owlmedia.backlogbuddy</string>
+<key>CFBundleName</key><string>backlog buddy</string>
+<key>CFBundleDisplayName</key><string>backlog buddy</string>
+<key>CFBundleExecutable</key><string>backlog buddy</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>OAIconStyle</key><string>__ICON__</string>
 <key>OAIconLook</key><string>__ICON_LOOK__</string>
@@ -15,5 +15,5 @@
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
-<key>NSHumanReadableCopyright</key><string>Open source. Your data stays on this Mac.</string>
+<key>NSHumanReadableCopyright</key><string>Open source. Optional private iCloud sync.</string>
 </dict></plist>

@@ -7,7 +7,7 @@
 # Extra settings: APP_STRESS_HOLD=<s> keeps the app open at the end (to inspect it with heap or
 # footprint), MallocStackLogging=1 records allocation stacks for malloc_history.
 set -euo pipefail
-name=OpenBoard
+name="backlog buddy"
 rounds=${1:-20}
 actions=${2:-}
 source=${3:-}

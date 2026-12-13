@@ -2,8 +2,8 @@
 # Build with ./build.sh first (test tools required). Uses only a fresh /tmp store.
 # Optional argument: a separate release .app, for before/after comparisons.
 set -euo pipefail
-app=${1:-"$HOME/Applications/OpenBoard.app"}
-output=$(mktemp -d /tmp/OpenBoard-profile.XXXXXX)
+app=${1:-"$HOME/Applications/backlog buddy.app"}
+output=$(mktemp -d /tmp/BacklogBuddy-profile.XXXXXX)
 print "Drag profile: $output"
 # Launch both baseline and candidate through LaunchServices so a direct executable launch
 # cannot silently leave one inactive. The report still records focus changes during the run.
