@@ -1,7 +1,6 @@
 # Contributing
 
-Thanks for helping. OpenBoard is kept small on purpose: one person's projects, on their Mac, with
-no accounts or servers. Changes that keep it lean are the easiest to take.
+Thanks for helping. backlog buddy is kept small on purpose: one person's projects, on Mac and iPhone, with optional private iCloud sync. Changes that keep it lean are the easiest to take.
 
 ## Before you start
 
@@ -13,14 +12,13 @@ no accounts or servers. Changes that keep it lean are the easiest to take.
 ## Making a change
 
 1. Build it: `./build.sh --open` (see [Build from source](README.md#build-from-source)).
-2. Rules and data changes go in the Rust core (`core/`), each with a test: `cd core && cargo test`.
-3. A new stored field needs a migration appended to `MIGRATIONS` in `core/src/db.rs`, so existing
-   data keeps loading.
+2. Rules and data changes go in the Swift core (`Sources/backlog buddyCore/`), each with a test in `Tests/CoreTests/`. Run `swift test`.
+3. Test Core Data schema changes against existing files. The SQLite steps in `Schema.swift` are for legacy imports.
 4. UI changes: run `tools/snap.sh` and look at the light and dark screenshots in
-   `/tmp/OpenBoard-shots/`.
-5. Every new action gets a menu item and a keyboard shortcut (`Sources/OpenBoard/AppCommands.swift`).
+   `/tmp/backlog buddy-shots/`.
+5. Every new action gets a menu item and a keyboard shortcut (`Sources/backlog buddy/AppCommands.swift`).
 
-The second half of `AGENTS.md` (Working on OpenBoard's code) is the map of the code and its rules;
+`AGENTS.md` is the map of the code and its rules;
 it's written for AI agents, and it's just as useful for people.
 
 Tests and snapshots use a store in `/tmp`; they never touch your real data.
@@ -35,7 +33,7 @@ can read in one sitting.
 - A pull request does one thing: one fix, one feature, or one refactor. If you notice something else
   along the way, open a separate pull request (or an issue) for it.
 - Keep it to one platform where you can. A change to the core and the apps that use it may go
-  together, but a Mac fix and a Windows fix are two pull requests.
+  together, but a Mac fix and an iPhone fix are two pull requests.
 - Branch from `main`, not from another unmerged branch. Don't stack pull requests on top of each
   other: if one depends on another, wait until the first is merged, then rebase on `main`.
 - Don't mix in unrelated formatting, renames, or moved files; they hide the real change.
@@ -43,16 +41,13 @@ can read in one sitting.
 
 ### Title prefix
 
-Start the title with the part of OpenBoard it changes, then a colon:
+Start the title with the part of backlog buddy it changes, then a colon:
 
 | Prefix     | For                                                                 |
 |------------|---------------------------------------------------------------------|
-| `Core:`    | the Rust core in `core/`: rules, storage, migrations, export/import |
+| `Core:`    | the Swift core in `Sources/backlog buddyCore/`: rules, storage, migrations, export/import |
 | `Mac:`     | the macOS app in `Sources/`                                         |
-| `Windows:` | the Windows app in `windows/`                                       |
-| `Linux:`   | the Linux app in `linux/`                                           |
-| `Agents:`  | the `openboard` command and MCP server, and `AGENTS.md`             |
-| `Site:`    | the website in `site/`                                              |
+| `iPhone:`  | the iPhone app in `iPhone/`                                          |
 | `Docs:`    | the README, this guide, and other documentation                     |
 | `Build:`   | `build.sh`, the scripts in `tools/`, CI workflows, and packaging    |
 
@@ -69,8 +64,7 @@ to look at will wait until they have one.
 
 ### Before you open it
 
-- `cargo test` passes and `./build.sh` builds without warnings (and, for the Windows or Linux
-  app, its own tests and build pass).
+- `swift test` passes and both Xcode schemes build. Verify the Mac and iPhone screens in both appearances.
 - The branch is up to date with `main`.
 
 By contributing you agree that your work is released under the [MIT license](LICENSE).
