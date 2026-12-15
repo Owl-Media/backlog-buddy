@@ -11,6 +11,36 @@ final class SyncTests: XCTestCase {
         _ = try db.createTask(laneId: lane.id, title: "First", atTop: false)
         return try (db, db.snapshot())
     }
+    @MainActor func testChangeObservationWhileOpen() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appending(path: "board.sqlite").path
+        let reader = try ProjectStore.open(path: path)
+        let project = try reader.createProject(name: "First")
+        let writer = try ProjectStore.open(path: path)
+        let monitor = CloudSync()
+        var names = [String]()
+        monitor.observeStoreChanges(reader) {
+            names = (try? reader.projects(includeArchived: true).map(\.name)) ?? []
+        }
+        try reader.transaction { try reader.saveRepository(project.id, "/local-only") }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(monitor.pendingSave)
+        _ = try writer.createProject(name: "Second")
+        for _ in 0..<50 where !names.contains("Second") {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(names.contains("Second"))
+        XCTAssertNil(monitor.pendingSave)
+        _ = try reader.createProject(name: "Third")
+        for _ in 0..<20 where monitor.pendingSave == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertNotNil(monitor.pendingSave)
+        XCTAssertNil(monitor.lastExport)
+        XCTAssertFalse(reader.cloudEnabled)
+    }
+
     func testPrivateStoreIsOptInAndFixturesStayOffline() throws {
         let db = try ProjectStore.open(path: ":memory:", cloudSync: true)
         XCTAssertFalse(db.cloudEnabled)

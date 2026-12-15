@@ -32,6 +32,7 @@ private struct ProjectHeader: View {
     var body: some View {
         HStack(spacing: 14) {
             ProjectTitle(model: model, project: project)
+                .padding(.leading, model.isSidebarVisible ? 0 : Sidebar.buttonSize + 14)
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)

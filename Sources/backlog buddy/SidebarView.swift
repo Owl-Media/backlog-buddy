@@ -30,26 +30,19 @@ struct SidebarView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // The title bar row: traffic lights, then the sidebar button, on the lights' center line
-            // (a title bar is 28 pt tall and the lights sit in its middle). Drags the window.
-            HStack(spacing: 6) {
-                Color.clear.frame(width: Sidebar.trafficLightsWidth - 24)
-                SidebarToggle(model: model)
-                Spacer()
-            }
-            .frame(height: Sidebar.titleBarRowHeight)
-            .contentShape(Rectangle())
-            .gesture(WindowDragGesture())
-            .allowsWindowActivationEvents(true)
-            .padding(.top, -4)
-            .padding(.bottom, 2)
+            // Leave the window controls and the persistent toggle a draggable row.
+            Color.clear
+                .frame(height: Sidebar.titleBarRowHeight)
+                .contentShape(Rectangle())
+                .gesture(WindowDragGesture())
+                .allowsWindowActivationEvents(true)
+                .padding(.bottom, 2)
             SearchButton { model.isSearching = true }
                 .focusEffectDisabled()
                 // The header is inset 16 points, the rows 10: reach out to the rows' edges.
                 .padding(.horizontal, -6)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 4)
         .padding(.bottom, 10)
     }
 }

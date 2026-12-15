@@ -153,7 +153,7 @@ public final class ProjectStore: @unchecked Sendable {
                     }
                     if changed { try save("task", item) }
                 }
-                if record.value(forKey: "v_next_number") as? Int64 != next {
+                if (record.value(forKey: "v_next_number") as? Int64 ?? 1) != next {
                     record.setValue(next, forKey: "v_next_number")
                 }
             }
