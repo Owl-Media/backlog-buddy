@@ -20,6 +20,8 @@ import SwiftUI
     private var active = Set<UUID>()
     private var errors: [Int: String] = [:]
     private var monitoring = false
+    private(set) var pendingSave: Date?
+    @ObservationIgnored private let imported = PassthroughSubject<Void, Never>()
     @ObservationIgnored private var observers = Set<AnyCancellable>()
     @ObservationIgnored private var timeout: Task<Void, Never>?
 
@@ -33,7 +35,8 @@ import SwiftUI
         case .available: break
         default: return "Checking iCloud availability…"
         }
-        return active.isEmpty ? "iCloud sync is on" : "Syncing…"
+        if !active.isEmpty { return "Syncing…" }
+        return pendingSave == nil ? "iCloud sync is on" : "Saved locally. Waiting for iCloud to export changes."
     }
     public func message(requested: Bool, store: ProjectStore) -> String {
         if let warning = store.cloudWarning, requested { return warning }
@@ -58,8 +61,35 @@ import SwiftUI
                 else { return }
                 self?.record(event)
             }.store(in: &observers)
-        center.publisher(for: .NSPersistentStoreRemoteChange, object: container.persistentStoreCoordinator)
-            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+        observeStoreChanges(store, reload: reload)
+        center.publisher(for: .CKAccountChanged).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }.store(in: &observers)
+        refresh()
+    }
+    // Core Data schedules CloudKit exports on context save. Track saves separately
+    // from imports so a local edit never appears as a completed round trip.
+    func observeStoreChanges(_ store: ProjectStore, reload: @escaping @MainActor () -> Void) {
+        let center = NotificationCenter.default
+        let coordinator = store.persistence.container.persistentStoreCoordinator
+        center.publisher(for: .NSManagedObjectContextDidSaveObjectIDs, object: store.context)
+            .compactMap { @Sendable note -> Date? in
+                for key in [NSInsertedObjectIDsKey, NSUpdatedObjectIDsKey, NSDeletedObjectIDsKey] {
+                    if let ids = note.userInfo?[key] as? Set<NSManagedObjectID>,
+                       ids.contains(where: { $0.persistentStore?.configurationName == "Board" }) {
+                        return Date()
+                    }
+                }
+                return nil
+            }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.pendingSave = $0 }
+            .store(in: &observers)
+
+        // An import can finish without a separate remote-change notification.
+        center.publisher(for: .NSPersistentStoreRemoteChange, object: coordinator)
+            .map { @Sendable _ in () }
+            .merge(with: imported)
+            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
                 do {
                     try store.reconcileImportedRecords()
@@ -67,10 +97,8 @@ import SwiftUI
                     reload()
                 } catch { self?.errors[-2] = error.localizedDescription }
             }.store(in: &observers)
-        center.publisher(for: .CKAccountChanged).receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refresh() }.store(in: &observers)
-        refresh()
     }
+
     public func refresh() {
         guard monitoring else { return }
         Task {
@@ -90,8 +118,14 @@ import SwiftUI
             active.remove(event.identifier)
             if event.succeeded {
                 errors[event.type.rawValue] = nil
-                if event.type == .import { lastImport = end }
-                if event.type == .export { lastExport = end }
+                if event.type == .import {
+                    lastImport = end
+                    imported.send()
+                }
+                if event.type == .export {
+                    lastExport = end
+                    if let pendingSave, pendingSave <= event.startDate { self.pendingSave = nil }
+                }
             } else {
                 errors[event.type.rawValue] =
                     event.error?.localizedDescription ?? "iCloud could not finish syncing."

@@ -92,7 +92,8 @@ extension ProjectStore {
         }
     }
     public func saveProjectSettings(
-        project: Project, labels: [TaskLabel], newLabelName: String, newLabelColor: String, repository: String?
+        project: Project, labels: [TaskLabel], newLabelName: String, newLabelColor: String, repository: String?,
+        reauthorizeRepository: Bool = false
     ) throws -> Project {
         try transaction {
             let saved = try updateProject(project: project)
@@ -104,7 +105,10 @@ extension ProjectStore {
             if !newLabelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 _ = try createLabel(projectId: saved.id, name: newLabelName, color: newLabelColor)
             }
-            try setProjectRepository(projectId: saved.id, path: repository)
+            let existing = try projectRepository(projectId: saved.id)
+            if reauthorizeRepository || existing != repository {
+                try setProjectRepository(projectId: saved.id, path: repository)
+            }
             return saved
         }
     }

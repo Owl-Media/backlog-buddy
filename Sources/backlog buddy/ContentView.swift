@@ -14,6 +14,8 @@ struct ContentView: View {
     @AppStorage(SettingKey.sidebarAutoHides) private var autoHides = true
     @ViewState private var isFullScreen = false
     @ViewState private var isPeeking = false
+    @AppStorage(SettingKey.themeTint) private var sidebarTint: ThemeTint = .window
+    @Environment(\.colorScheme) private var systemScheme
 
     private var inset: CGFloat {
         guard showsFrame, !(isFullScreen && inFullScreen == .hide) else { return 0 }
@@ -23,6 +25,7 @@ struct ContentView: View {
     var body: some View {
         let inset = inset
         let width = sidebarWidth.clamped(to: Sidebar.widths)
+        let showingSidebar = model.isSidebarVisible || (autoHides && isPeeking)
         ZStack(alignment: .leading) {
             HStack(spacing: 0) {
                 if model.isSidebarVisible {
@@ -62,11 +65,18 @@ struct ContentView: View {
                 }
             }
         }
+        // One control stays mounted across the sidebar, peek and page layouts.
+        .overlay(alignment: .topLeading) {
+            SidebarToggle(model: model)
+                .environment(\.colorScheme, showingSidebar ? model.spaceScheme(tint: sidebarTint) ?? systemScheme : systemScheme)
+                .padding(.leading, showingSidebar ? Sidebar.trafficLightsWidth : inset + 20)
+                .padding(.top, (Sidebar.titleBarRowHeight - Sidebar.buttonSize) / 2 + (showingSidebar ? 0 : inset))
+        }
         .animation(.snappy(duration: 0.22), value: isPeeking)
         .onChange(of: model.isSidebarVisible) { isPeeking = false }
         // The traffic lights belong to the sidebar: they hide with it and come back while it peeks.
-        .background(WindowControls(isHidden: !model.isSidebarVisible && !isPeeking))
-        .background(MainWindowSetup())
+        .onChange(of: autoHides) { if !autoHides { isPeeking = false } }
+        .background(MainWindowSetup(hideControls: !showingSidebar))
         .background { WindowBackground(model: model) }
         .ignoresSafeArea()
         .overlay {
@@ -118,7 +128,7 @@ private struct PeekingSidebar: View {
             .clipShape(shape)
             .overlay(shape.strokeBorder(.separator.opacity(0.7), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
-            .padding(4)
+            .padding([.horizontal, .bottom], 4)
             .onHover { inside in
                 leaveTask?.cancel()
                 guard !inside else { return }
@@ -139,6 +149,7 @@ enum Sidebar {
     static let trafficLightsWidth = TrafficLights.center.x + TrafficLights.spacing * 2 + 7 + 12
     /// The row at the top of the sidebar that the traffic lights and the sidebar button share.
     static let titleBarRowHeight = TrafficLights.center.y * 2
+    static let buttonSize: CGFloat = 24
 }
 
 /// The sidebar's material with the current project's theme over it, behind the whole window. Empty
@@ -199,6 +210,7 @@ private struct PageCard: View {
             }
         case .home, nil:
             HomeView(model: model)
+                .padding(.top, model.isSidebarVisible ? 0 : Sidebar.buttonSize + 12)
         }
     }
 
@@ -265,6 +277,8 @@ struct SidebarToggle: View {
         .controlSize(.small)
         .focusEffectDisabled()
         .focusable(false)
+        .accessibilityLabel(model.isSidebarVisible ? "Hide Sidebar" : "Show Sidebar")
+        .accessibilityIdentifier("sidebar.toggle")
         .help(model.isSidebarVisible ? "Hide Sidebar (⌘S)" : "Show Sidebar (⌘S)")
     }
 }

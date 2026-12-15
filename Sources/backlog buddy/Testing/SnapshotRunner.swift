@@ -29,6 +29,13 @@ enum SnapshotRunner {
 
         try? await Task.sleep(for: .milliseconds(300))
         logLights(window, "at launch")
+        if ProcessInfo.processInfo.environment["APP_SIDEBAR_TEST"] == "1", let project = model.projects.first {
+            model.destination = .project(project.id)
+            model.projectTab = .workItems
+            try? await Task.sleep(for: .milliseconds(500))
+            await checkSidebar(model: model, window: window, output: output)
+            exit(failures == 0 ? 0 : 1)
+        }
         if ProcessInfo.processInfo.environment["APP_DRAG_DROP_TEST"] == "1" {
             await checkDrops(model: model, window: window, output: output)
             NSApp.terminate(nil)
@@ -829,11 +836,35 @@ enum SnapshotRunner {
         model.defaults.set(SurfaceStyle.solid.rawValue, forKey: SettingKey.cardStyle)
         model.updateProject(first)
         NSApp.appearance = NSAppearance(named: .aqua)
-        model.isSidebarVisible = false
-        try? await Task.sleep(for: .milliseconds(500))
+        await checkSidebar(model: model, window: window, output: output)
+    }
+
+    private static func checkSidebar(model: AppModel, window: NSWindow, output: URL) async {
+        let previousAutoHide = model.defaults.bool(forKey: SettingKey.sidebarAutoHides)
+        model.defaults.set(false, forKey: SettingKey.sidebarAutoHides)
+        model.toggleSidebar()
+        try? await Task.sleep(for: .milliseconds(1100))
         capture(window, to: output.appending(path: "sidebar-hidden-light.png"))
-        model.isSidebarVisible = true
-        try? await Task.sleep(for: .milliseconds(400))
+        let savedDestination = model.destination
+        model.destination = .home
+        try? await Task.sleep(for: .milliseconds(350))
+        capture(window, to: output.appending(path: "sidebar-hidden-home-light.png"))
+        model.destination = savedDestination
+        model.toggleSidebar()
+        try? await Task.sleep(for: .milliseconds(1100))
+        capture(window, to: output.appending(path: "sidebar-restored-light.png"))
+        model.defaults.set(previousAutoHide, forKey: SettingKey.sidebarAutoHides)
+        for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            guard let button = window.standardWindowButton(kind) else { continue }
+            let rect = button.convert(button.bounds, to: nil)
+            let x = TrafficLights.center.x + CGFloat(i) * TrafficLights.spacing
+            let y = window.frame.height - rect.midY
+            log("WINDOW restored button \(i) x \(rect.midX) y \(y) hidden \(button.isHidden)")
+            if button.isHidden || abs(rect.midX - x) > 1 || abs(y - TrafficLights.center.y) > 1 {
+                failures += 1
+                log("FAIL restored window control \(i)")
+            }
+        }
     }
 
     private static func checkArchive(model: AppModel) async {

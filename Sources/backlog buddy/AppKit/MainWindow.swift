@@ -3,29 +3,31 @@ import SwiftUI
 
 // The main window's AppKit side: its traffic lights, and its frame saved without Resume.
 
-/// Shows or hides the window's close, minimize, and zoom buttons.
-struct WindowControls: NSViewRepresentable {
-    let isHidden: Bool
-
-    func makeNSView(context: Context) -> NSView {
-        NSView()
-    }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        let hidden = isHidden
-        DispatchQueue.main.async {
-            for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-                view.window?.standardWindowButton(kind)?.isHidden = hidden
-            }
-        }
-    }
-}
-
 /// Keeps the window out of macOS's Resume: AppKit would otherwise photograph the whole window after
 /// every state change to save with it (a 19 MB image plus a 19 MB copy each time, which left the app
 /// 40 to 80 MB heavier after a while). The window's frame is saved by name instead.
 struct MainWindowSetup: NSViewRepresentable {
+    let hideControls: Bool
+
     final class Probe: NSView {
+        var hideControls = false {
+            didSet {
+                guard oldValue != hideControls else { return }
+                applyVisibility()
+            }
+        }
+
+        private func applyVisibility() {
+            guard let window else { return }
+            for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                window.standardWindowButton(kind)?.isHidden = hideControls
+            }
+            guard !hideControls else { return }
+            lights?.place()
+            // AppKit may lay the zoom button out again after revealing its siblings.
+            DispatchQueue.main.async { [weak self] in self?.lights?.place() }
+        }
+
         private var lights: TrafficLights?
 
         override func viewDidMoveToWindow() {
@@ -34,6 +36,7 @@ struct MainWindowSetup: NSViewRepresentable {
             guard let window, lights == nil else { return }
             window.isRestorable = false
             lights = TrafficLights(window: window)
+            applyVisibility()
             if !Launch.isTest {
                 window.setFrameUsingName("Main")
                 window.setFrameAutosaveName("Main")
@@ -42,7 +45,7 @@ struct MainWindowSetup: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> Probe { Probe() }
-    func updateNSView(_ view: Probe, context: Context) {}
+    func updateNSView(_ view: Probe, context: Context) { view.hideControls = hideControls }
 }
 
 /// Sets the close, minimize, and zoom buttons further in from the corner, where macOS's own apps with

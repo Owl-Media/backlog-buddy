@@ -4,7 +4,9 @@ A native project manager for macOS 15 and iPhone running iOS 18 or later. Both a
 
 ## Moving from OpenBoard
 
-On Mac, backlog buddy uses the existing store under `~/Library/Application Support/OpenBoard/` when there is no backlog buddy store yet. Quit OpenBoard first and keep a backup. If both stores exist, the backlog buddy store takes precedence. The apps accept OpenBoard and OpenAgile JSON exports.
+The local Mac build from `./build.sh` uses the existing store under `~/Library/Application Support/OpenBoard/` when there is no backlog buddy store yet. Quit OpenBoard first and keep a backup. If both stores exist, the backlog buddy store takes precedence. The apps accept OpenBoard and OpenAgile JSON exports.
+
+The Xcode and Mac App Store builds use App Sandbox. To move from an unsandboxed Mac build, export your board as JSON first, then import it once in the sandboxed app before enabling sync. Use the folder picker in Project Settings to grant access to local Git repositories. The Mac stores a read-only security-scoped bookmark locally. If access expires, use Choose Folder again and save the project.
 
 The new bundle identifier gives the iPhone app separate local storage. Export from OpenBoard before removing it and import once into backlog buddy. The new iCloud container does not automatically receive data from the OpenBoard container. Sync starts off on each device.
 
@@ -24,19 +26,19 @@ Both Xcode schemes include CloudKit in Debug and Release. Sync is off until the 
 4. After success, stop the app and uncheck the argument. Inspect the development schema in CloudKit Console and deploy it to production before distributing the app.
 5. Launch normally on two devices using the same iCloud account and CloudKit environment. Enable **Settings → Data → Sync with iCloud** on Mac and **Settings → Sync with iCloud** on iPhone. Fully quit and reopen each app after changing the toggle. Until then, the previous setting remains active.
 
-Core Data mirrors individual records to the private database. Apple schedules imports and exports. Settings shows account availability, recent imports and exports in the current session, errors and stalls. If the mirrored store fails to load, backlog buddy retries locally and reports the fallback. Check local backups before switching accounts, enabling sync or replacing data. Deletions and replacement imports can propagate to the other device.
+After opt-in, each board save queues changes for Core Data mirroring. Both apps refresh while open when imports arrive. Apple schedules network transfers, so edits may take time to reach other devices. Settings shows account availability, recent imports and exports in the current session, errors and stalls. If the mirrored store fails to load, backlog buddy retries locally and reports the fallback. Check local backups before switching accounts, enabling sync or replacing data. Deletions and replacement imports can propagate to the other device.
 
 The synced model contains projects, lanes, tasks, labels, modules, legacy cycles, pins and history. Device settings, repository paths, backups and claim secrets stay out of CloudKit. An older experimental OpenBoardSnapshot cloud asset is left untouched. If an old build has changes stored only in that asset, export the current board from that build first. Avoid importing the same backup independently on multiple devices.
 
 ## Using the apps
 
-On Mac, use ⌘K for search and commands, ⌘N to add a work item, ⌘O to expand the selected item, and ⌘S to show or hide the sidebar. Set a local working tree in Project Settings to resolve Git commits.
+On Mac, use ⌘K for search and commands, ⌘N to add a work item, ⌘O to expand the selected item, and ⌘S to show or hide the sidebar. When the sidebar is hidden, use the button at the top left of Home or the project header to show it again. To link GitHub commits, install Xcode or Apple Command Line Tools, then use Project Settings → Choose Folder to select a local checkout with a GitHub origin.
 
 On iPhone, tap a project and use the title menu for Overview, Board, List, Modules, Labels and Archive. Swipe across lanes, drag cards, or long-press a card for moves, pins and archiving. Tap a lane title to edit it. The ellipsis menu includes project settings, creation and filtering. Existing tasks autosave after a pause. Use Save when creating a new item. Git references are readable on the phone. Link them on Mac.
 
 ## Data and tests
 
-When a legacy database exists, the first launch reads it, including pending WAL data, into a temporary copy. It migrates schema versions through 12, verifies references, and publishes a new sibling `.coredata` directory only after successful conversion. The original database remains in place. Later launches use the managed stores without repeating the import. Fresh Mac installations store these files under `~/Library/Application Support/backlog buddy/`. Board.sqlite contains board records and Device.sqlite holds local repository paths.
+When a legacy database exists, the first launch reads it, including pending WAL data, into a temporary copy. It migrates schema versions through 12, verifies references, and publishes a new sibling `.coredata` directory only after successful conversion. The original database remains in place. Later launches use the managed stores without repeating the import. Local Mac builds store these files under `~/Library/Application Support/backlog buddy/`. Xcode and Mac App Store builds use the corresponding Application Support directory inside the app container. Board.sqlite contains board records and Device.sqlite holds local repository paths.
 
 JSON exports still use version 10. Older exports remain importable. Both apps support daily local backups, import and export. Keep a separate export before upgrading.
 

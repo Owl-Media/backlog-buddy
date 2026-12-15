@@ -215,14 +215,25 @@ final class AppModel {
            projects.contains(where: { $0.id == lastProject }) {
             destination = .project(lastProject)
         }
+        watchOutsideChanges()
+        cloud.observe(store) { [weak self] in self?.refreshStoredChanges(force: true) }
         reload()
-        if !store.cloudEnabled { watchOutsideChanges() }
-        cloud.observe(store) { [weak self] in self?.reload() }
     }
 
     @ObservationIgnored private var seenDataVersion: Int64 = 0
 
-    /// Once a second, if another connection
+    @ObservationIgnored private var reloadPending = false
+
+    private func refreshStoredChanges(force: Bool = false) {
+        if force { reloadPending = true }
+        guard dragging == nil, renamingTaskID == nil, projectDraft == nil else { return }
+        guard let version = try? store.dataVersion(), reloadPending || version != seenDataVersion else { return }
+        seenDataVersion = version
+        reloadPending = false
+        reload()
+    }
+
+    /// Keep the history check active for mirrored stores too. Once a second, if another connection
     /// committed since the last look, reload, unless a card is being dragged or a title edited; those
     /// pick the change up on the next tick.
     private func watchOutsideChanges() {
@@ -231,11 +242,7 @@ final class AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self else { return }
-                // Do not wait on the store mutex while a drop is animating/persisting.
-                guard self.dragging == nil, self.renamingTaskID == nil, self.projectDraft == nil else { continue }
-                guard let version = try? self.store.dataVersion(), version != self.seenDataVersion else { continue }
-                self.seenDataVersion = version
-                self.reload()
+                self.refreshStoredChanges()
             }
         }
     }

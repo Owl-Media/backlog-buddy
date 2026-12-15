@@ -93,12 +93,13 @@ extension AppModel {
     /// yet added, and the linked repository (nil unlinks it). When the store refuses any of it
     /// nothing is written, and this returns false.
     func saveProjectSettings(
-        _ project: Project, labels: [TaskLabel], newLabelName: String, newLabelColor: String, repository: String?
+        _ project: Project, labels: [TaskLabel], newLabelName: String, newLabelColor: String, repository: String?,
+        reauthorizeRepository: Bool = false
     ) -> Bool {
         let saved = attempt {
             try store.saveProjectSettings(
                 project: project, labels: labels, newLabelName: newLabelName, newLabelColor: newLabelColor,
-                repository: repository)
+                repository: repository, reauthorizeRepository: reauthorizeRepository)
         } != nil
         reload()
         return saved

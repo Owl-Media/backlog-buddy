@@ -97,17 +97,31 @@ final class MigrationTests: XCTestCase {
     func testGitCommitResolution() throws {
         let db = try ProjectStore.open(path: ":memory:")
         let p = try db.createProject(name: "Repo")
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        guard FileManager.default.fileExists(atPath: root.appending(path: ".git").path) else {
-            throw XCTSkip("No Git checkout")
-        }
-        try db.setProjectRepository(projectId: p.id, path: root.path)
+        let root = FileManager.default.temporaryDirectory.appending(path: "repo " + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try db.git(root.path, ["init"])
+        _ = try db.git(root.path, ["-c", "user.name=Test", "-c", "user.email=test@example.com",
+                                   "commit", "--allow-empty", "-m", "fixture"])
+        _ = try db.git(root.path, ["remote", "add", "origin", "git@github.com:example/fixture.git"])
+        _ = try db.saveProjectSettings(project: p, labels: [], newLabelName: "", newLabelColor: "blue",
+                                       repository: root.path)
         let head = try db.git(root.path, ["rev-parse", "HEAD"])
         let c = try db.resolveCommit(projectId: p.id, id: String(head.prefix(9)))
         XCTAssertEqual(c.id, head)
+        XCTAssertEqual(try db.commitDetails(projectId: p.id, id: c.id).githubUrl,
+                       "https://github.com/example/fixture/commit/" + head)
+        XCTAssertFalse(try db.exportJson().contains(root.path))
         XCTAssertEqual(c.timestamp, try db.git(root.path, ["log", "-1", "--format=%cI"]))
         XCTAssertThrowsError(try db.resolveCommit(projectId: p.id, id: "HEAD"))
+        let path = try db.projectRepository(projectId: p.id)
+        try FileManager.default.removeItem(at: root)
+        var renamed = p
+        renamed.name = "Offline"
+        _ = try db.saveProjectSettings(project: renamed, labels: [], newLabelName: "", newLabelColor: "blue",
+                                       repository: path)
+        try db.setProjectRepository(projectId: p.id, path: nil)
+        XCTAssertNil(try db.projectRepository(projectId: p.id))
     }
 }
 

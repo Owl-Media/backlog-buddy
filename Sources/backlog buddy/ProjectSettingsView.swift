@@ -7,6 +7,7 @@ struct ProjectSettingsView: View {
     let model: AppModel
     @ViewState private var draft: Project
     @ViewState private var repositoryPath = ""
+    @ViewState private var pickedRepository = false
     @ViewState private var newLabelName = ""
     @ViewState private var newLabelColor = "blue"
     /// Label names as typed, by label id. Save writes the ones that changed.
@@ -52,7 +53,7 @@ struct ProjectSettingsView: View {
                         Spacer()
                         Button("Unlink") { repositoryPath = "" }.disabled(repositoryPath.isEmpty)
                     }
-                    Text("Commit IDs resolve against this working tree. Git supplies the full hash and read-only committer timestamp.")
+                    Text("Choose the local Git folder to grant access. GitHub links use the checkout’s origin remote.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -131,7 +132,7 @@ struct ProjectSettingsView: View {
         }
         guard model.saveProjectSettings(
             draft, labels: renamed, newLabelName: newLabelName, newLabelColor: newLabelColor,
-            repository: repositoryPath.isEmpty ? nil : repositoryPath)
+            repository: repositoryPath.isEmpty ? nil : repositoryPath, reauthorizeRepository: pickedRepository)
         else { return false }
         labelNames = [:]
         newLabelName = ""
@@ -143,7 +144,10 @@ struct ProjectSettingsView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url { repositoryPath = url.path }
+        if panel.runModal() == .OK, let url = panel.url {
+            repositoryPath = url.path
+            pickedRepository = true
+        }
     }
 
     private func addLabel() {
