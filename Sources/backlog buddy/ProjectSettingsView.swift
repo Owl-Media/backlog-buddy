@@ -181,7 +181,7 @@ private struct LabelRow: View {
             } label: {
                 Image(systemName: "trash")
             }
-            .glassButton(circle: true)
+            .pushButton()
             .controlSize(.small)
             .help("Delete label")
         }

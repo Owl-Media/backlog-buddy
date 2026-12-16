@@ -7,6 +7,8 @@ struct ItemRow: View {
     @AppStorage("showDue") var showDue = true
     @AppStorage("showModule") var showModule = true
     let task: TaskItem
+    /// On Home and in search, where rows from every project mix.
+    var showsProject = false
     var body: some View {
         Button {
             model.sheet = .task(task.laneId, task)
@@ -18,6 +20,9 @@ struct ItemRow: View {
                             ? "checkmark.circle.fill"
                             : task.status == .doing ? "circle.lefthalf.filled" : "circle")
                     Text((model.project(task.projectId)?.key ?? "") + "-" + String(task.number)).monospaced()
+                    if showsProject, let project = model.project(task.projectId) {
+                        Text(project.name).lineLimit(1)
+                    }
                     if model.pins.contains(where: { $0.itemId == task.id }) { Image(systemName: "pin.fill") }
                     Spacer()
                     if task.priority != .noPriority {
@@ -29,12 +34,21 @@ struct ItemRow: View {
                 let tags = model.labels.filter { task.labelIds.contains($0.id) }.map(\.name)
                 let info =
                     (showLabels ? tags : [])
-                    + [
-                        showDue ? task.dueDate : nil,
-                        showModule ? model.modules.first { $0.id == task.moduleId }?.name : nil,
-                    ].compactMap { $0 }
-                if !info.isEmpty {
-                    Text(info.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    + [showModule ? model.modules.first { $0.id == task.moduleId }?.name : nil].compactMap { $0 }
+                let due = showDue ? task.dueDate : nil
+                if due != nil || !info.isEmpty {
+                    HStack(spacing: 8) {
+                        if let due {
+                            let late = task.status != .done && due < Day.today
+                            HStack(spacing: 3) {
+                                Image(systemName: "calendar")
+                                Text(Day.label(for: due))
+                            }
+                                .foregroundStyle(late ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                                .accessibilityLabel((late ? "Overdue, due " : "Due ") + Day.label(for: due))
+                        }
+                        if !info.isEmpty { Text(info.joined(separator: " · ")).lineLimit(1) }
+                    }.font(.caption).foregroundStyle(.secondary)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -127,6 +141,7 @@ struct ProjectPage: View {
         )
         .onChange(of: model.project(id)) { if model.project(id)?.archived != false { dismiss() } }
         .navigationTitle(model.project(id)?.name ?? "Project").navigationBarTitleDisplayMode(.inline)
+        .newTaskBar(projectID: id)
         .searchable(text: $query, prompt: "Search this board")
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -168,11 +183,6 @@ struct ProjectPage: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
-                }
-                Button("New task", systemImage: "plus") {
-                    if let l = lanes.first(where: { $0.status == .todo }) ?? lanes.first {
-                        model.sheet = .task(l.id, nil)
-                    }
                 }
             }
         }
@@ -288,6 +298,48 @@ extension Color {
         }
     }
 }
+/// A project's emoji or symbol in its color; a folder when it has none.
+struct ProjectIcon: View {
+    let project: Project
+    var body: some View {
+        if project.icon.first?.isASCII == false {
+            Text(project.icon)
+        } else {
+            Image(systemName: project.icon.isEmpty ? "folder" : project.icon)
+                .foregroundStyle(Color.projectColor(project.color))
+        }
+    }
+}
+
+/// Due dates are stored as `yyyy-MM-dd` in the user's time zone.
+enum Day {
+    static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+    static var today: String { formatter.string(from: .now) }
+    static func string(daysFromToday offset: Int) -> String {
+        formatter.string(from: Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now)
+    }
+    /// Today, Tomorrow, Yesterday, or a short date such as 18 Dec.
+    static func label(for day: String) -> String {
+        switch day {
+        case today: return "Today"
+        case string(daysFromToday: 1): return "Tomorrow"
+        case string(daysFromToday: -1): return "Yesterday"
+        default:
+            guard let date = formatter.date(from: day) else { return day }
+            return Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+                ? date.formatted(.dateTime.month(.abbreviated).day())
+                : date.formatted(.dateTime.month(.abbreviated).day().year())
+        }
+    }
+}
+
 struct ProjectBackdrop: View {
     let project: Project?
     var body: some View {

@@ -56,8 +56,9 @@ private struct ProjectHeader: View {
     }
 }
 
-/// The open tab's actions, on the right of the header: the board's layout, filters, display, and Add
-/// work item; New Module; Edit Labels; Edit Project. (The project menu is a right-click on its name.)
+/// The open tab's actions, on the right of the header: the board's layout, filters, and display; New
+/// Module; Edit Labels; Edit Project. New Work Item ends every tab, in the same place, as its main action.
+/// (The project menu is a right-click on its name.)
 private struct TabActions: View {
     @Bindable var model: AppModel
     let project: Project
@@ -66,8 +67,11 @@ private struct TabActions: View {
     var body: some View {
         switch model.projectTab {
         case .overview:
-            Button("Edit Project…") { model.projectBeingEdited = project }
-                .glassButton()
+            HStack(spacing: 10) {
+                Button("Edit Project…") { model.projectBeingEdited = project }
+                    .pushButton()
+                NewWorkItemButton(model: model)
+            }
         case .workItems:
             FlowLayout(spacing: 10) {
                 Menu {
@@ -78,21 +82,41 @@ private struct TabActions: View {
                 } label: {
                     Label(layout.title, systemImage: layout.symbol)
                 }
-                .glassMenu()
+                .pushMenu()
                 .help("Layout")
                 FilterControls(model: model)
                 DisplayMenu()
-                Button("Add work item") { model.beginNewTask() }
-                    .glassButton(prominent: true)
-                    .help("Add work item (⌘N)")
+                NewWorkItemButton(model: model)
             }
         case .modules:
-            Button("New Module") { model.isCreatingModule = true }
-                .glassButton(prominent: true)
+            HStack(spacing: 10) {
+                Button("New Module") { model.isCreatingModule = true }
+                    .pushButton()
+                NewWorkItemButton(model: model)
+            }
         case .labels:
-            Button("Edit Labels") { model.projectBeingEdited = project }
-                .glassButton(prominent: true)
+            HStack(spacing: 10) {
+                Button("Edit Labels") { model.projectBeingEdited = project }
+                    .pushButton()
+                NewWorkItemButton(model: model)
+            }
         }
+    }
+}
+
+/// The main action of every page: the work item sheet, on the project shown (on Home, the one used last).
+struct NewWorkItemButton: View {
+    let model: AppModel
+
+    var body: some View {
+        Button {
+            model.beginNewTask()
+        } label: {
+            Label("New Work Item", systemImage: "plus")
+        }
+        .pushButton(prominent: true)
+        .help("New Work Item (⌘N)")
+        .accessibilityIdentifier("newWorkItem")
     }
 }
 
@@ -201,7 +225,8 @@ private struct FilterControls: View {
             .disabled(model.modules.isEmpty)
         }
         .padding(.horizontal, 3)
-        .liquidGlass(in: Capsule(), interactive: true)
+        // Flat, like the swimlanes chip and the system's bordered buttons beside it.
+        .background(Capsule().fill(.quaternary.opacity(0.7)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Filters")
     }
@@ -269,7 +294,7 @@ struct DisplayMenu: View {
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
-        .glassMenu(circle: true)
+        .pushMenu()
         .help("Display options")
     }
 }
@@ -304,7 +329,7 @@ struct ListLayoutView: View {
                         } label: {
                             Image(systemName: "plus")
                         }
-                        .glassButton(circle: true)
+                        .pushButton()
                         .controlSize(.small)
                         .help("Add a work item to \(lane.name)")
                     }

@@ -32,9 +32,9 @@ The synced model contains projects, lanes, tasks, labels, modules, legacy cycles
 
 ## Using the apps
 
-On Mac, use ⌘K for search and commands, ⌘N to add a work item, ⌘O to expand the selected item, and ⌘S to show or hide the sidebar. When the sidebar is hidden, use the button at the top left of Home or the project header to show it again. To link GitHub commits, install Xcode or Apple Command Line Tools, then use Project Settings → Choose Folder to select a local checkout with a GitHub origin.
+On Mac, Home at the top of the sidebar (⌘0) shows what is overdue, due this week, in progress and up next across all projects. The project name at the top of the sidebar switches projects, as do ⌃1 to ⌃9 and ⌘P. Use the New Work Item button on any page or ⌘N to add a work item, ⌘K for search and commands, ⌘O to expand the selected item, and ⌘S to show or hide the sidebar. When the sidebar is hidden, use the button at the top left of Home or the project header to show it again. To link GitHub commits, install Xcode or Apple Command Line Tools, then use Project Settings → Choose Folder to select a local checkout with a GitHub origin.
 
-On iPhone, tap a project and use the title menu for Overview, Board, List, Modules, Labels and Archive. Swipe across lanes, drag cards, or long-press a card for moves, pins and archiving. Tap a lane title to edit it. The ellipsis menu includes project settings, creation and filtering. Existing tasks autosave after a pause. Use Save when creating a new item. Git references are readable on the phone. Link them on Mac.
+On iPhone, Home shows Overdue, Due This Week, In Progress and Up Next across all projects, then your projects. New Task at the bottom of Home and of every project adds a task; choose its project in the form. Tap a project and use the title menu for Overview, Board, List, Modules, Labels and Archive. Swipe across lanes, drag cards, or long-press a card for moves, pins and archiving. Tap a lane title to edit it. The ellipsis menu includes project settings, creation and filtering. Existing tasks autosave after a pause. Use Save when creating a new item. Git references are readable on the phone. Link them on Mac.
 
 ## Data and tests
 

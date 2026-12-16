@@ -292,7 +292,7 @@ private struct CardSurface: ViewModifier {
                 )
         case .glass:
             content
-                .liquidGlass(in: shape, interactive: true, style: .glass)
+                .liquidGlass(in: shape, interactive: true)
                 .overlay {
                     if isSelected { shape.strokeBorder(.tint, lineWidth: 1.5) }
                 }

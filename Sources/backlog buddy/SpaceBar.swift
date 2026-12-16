@@ -51,7 +51,7 @@ private struct BarButton: View {
     }
 }
 
-/// The project icons in one glass capsule. Up to four show; with more, they scroll inside it and the
+/// The project icons in one flat capsule. Up to four show; with more, they scroll inside it and the
 /// current one stays in view.
 private struct SpaceIcons: View {
     let model: AppModel
@@ -80,7 +80,7 @@ private struct SpaceIcons: View {
         }
         .padding(3)
         .clipShape(Capsule())
-        .liquidGlass(in: Capsule())
+        .background(Capsule().fill(Color.primary.opacity(0.06)))
     }
 
     private var iconList: some View {

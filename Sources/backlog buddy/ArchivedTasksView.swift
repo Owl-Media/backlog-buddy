@@ -40,14 +40,14 @@ struct ArchivedTasksView: View {
                             model.restoreTask(task)
                             reload()
                         }
-                        .glassButton()
+                        .pushButton()
                         .controlSize(.small)
                         Button {
                             pendingDeletion = task
                         } label: {
                             Image(systemName: "trash")
                         }
-                        .glassButton(circle: true)
+                        .pushButton()
                         .controlSize(.small)
                         .help("Delete for good…")
                     }

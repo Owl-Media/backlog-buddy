@@ -99,7 +99,7 @@ enum SnapshotRunner {
         model.clearFilters()
         model.isSearching = false
         model.dragging = nil
-        await checkSolidInterface(model: model, window: window, output: output)
+        await checkGlass(model: model, window: window)
         await captureSwipe(model: model, window: window, output: output)
         await checkMouseButtons(model: model)
         await checkNewProject(model: model, window: window, output: output)
@@ -154,14 +154,10 @@ enum SnapshotRunner {
         exit(failures == 0 ? 0 : 1)
     }
 
-    /// Settings > Appearance > Interface style: the pages drawn Solid, which must leave no Liquid Glass
-    /// in the window. Logs an `INTERFACE` line per page with the glass layers it holds as Liquid Glass
-    /// and as Solid (0, glass cards aside: they have their own setting), and saves
-    /// `solid-<page>-light/dark.png`.
-    private static func checkSolidInterface(model: AppModel, window: NSWindow, output: URL) async {
+    /// Liquid Glass stays off content: with solid board cards, every page but search (the ⌘K panel, which
+    /// floats) holds no glass layers. Logs an `INTERFACE` line per page, then what glass board cards add.
+    private static func checkGlass(model: AppModel, window: NSWindow) async {
         guard let project = model.projects.first else { return }
-        // Left as found, so a run started with `APP_SET=interfaceStyle=solid` takes its other shots solid.
-        let interfaceBefore = model.defaults.string(forKey: SettingKey.interfaceStyle)
         let cardsBefore = model.defaults.string(forKey: SettingKey.cardStyle)
         let destination = Destination.project(project.id)
         let pages = [
@@ -173,41 +169,21 @@ enum SnapshotRunner {
             SnapshotPage(name: "modules", destination: destination, tab: .modules),
             SnapshotPage(name: "search", destination: destination, searches: true),
         ]
-        NSApp.appearance = NSAppearance(named: .aqua)
+        model.defaults.set(SurfaceStyle.solid.rawValue, forKey: SettingKey.cardStyle)
         for page in pages {
             show(page, in: model)
             try? await Task.sleep(for: .milliseconds(800))
-            var counts: [String] = []
-            for style in [SurfaceStyle.glass, .solid] {
-                model.defaults.set(style.rawValue, forKey: SettingKey.interfaceStyle)
-                try? await Task.sleep(for: .milliseconds(600))
-                counts.append("\(glassLayers(in: window)) as \(style.title)")
-            }
-            log("INTERFACE \(page.name): glass layers \(counts.joined(separator: ", "))")
-            for (mode, appearance) in modes {
-                NSApp.appearance = NSAppearance(named: appearance)
-                try? await Task.sleep(for: .milliseconds(500))
-                capture(window, to: output.appending(path: "solid-\(page.name)-\(mode).png"))
-            }
-            NSApp.appearance = NSAppearance(named: .aqua)
+            let layers = glassLayers(in: window)
+            log("INTERFACE \(page.name): glass layers \(layers)")
+            if layers > 0 && page.name != "search" { fail("glass on \(page.name): \(layers) layers") }
         }
-        // Board cards keep their own setting: glass cards on a solid interface hold the glass layers
-        // they add to a glass one, and nothing else is glass.
         show(SnapshotPage(name: "kanban", destination: destination), in: model)
         try? await Task.sleep(for: .milliseconds(800))
-        func layers(cards: SurfaceStyle, interface: SurfaceStyle) async -> Int {
-            model.defaults.set(cards.rawValue, forKey: SettingKey.cardStyle)
-            model.defaults.set(interface.rawValue, forKey: SettingKey.interfaceStyle)
-            try? await Task.sleep(for: .milliseconds(600))
-            return glassLayers(in: window)
-        }
-        let allGlass = await layers(cards: .glass, interface: .glass)
-        let glassInterface = await layers(cards: .solid, interface: .glass)
-        let glassCards = await layers(cards: .glass, interface: .solid)
-        log("INTERFACE glass cards on a solid interface: glass layers \(glassCards), glass cards add \(allGlass - glassInterface)")
-        capture(window, to: output.appending(path: "solid-glass-cards-light.png"))
+        let solidCards = glassLayers(in: window)
+        model.defaults.set(SurfaceStyle.glass.rawValue, forKey: SettingKey.cardStyle)
+        try? await Task.sleep(for: .milliseconds(600))
+        log("INTERFACE glass board cards add \(glassLayers(in: window) - solidCards) glass layers")
         model.defaults.set(cardsBefore, forKey: SettingKey.cardStyle)
-        model.defaults.set(interfaceBefore, forKey: SettingKey.interfaceStyle)
         try? await Task.sleep(for: .milliseconds(400))
     }
 
@@ -342,6 +318,7 @@ enum SnapshotRunner {
         try? await Task.sleep(for: .milliseconds(500))
         press("o", [.command])
         try? await Task.sleep(for: .milliseconds(900))
+        await settle(window) { window.attachedSheet != nil }
         guard let sheet = window.attachedSheet else {
             log("EDIT no sheet")
             return
@@ -408,6 +385,7 @@ enum SnapshotRunner {
         try? await Task.sleep(for: .milliseconds(300))
         model.openInSheet(model.tasks.first { $0.id == task.id } ?? long)
         try? await Task.sleep(for: .milliseconds(900))
+        await settle(window) { window.attachedSheet.flatMap(notesEditor(in:)) != nil }
         guard let sheet = window.attachedSheet, let notes = notesEditor(in: sheet), let box = notes.enclosingScrollView else {
             fail("NOTESFIT saved long notes -> no sheet")
             return
@@ -511,6 +489,7 @@ enum SnapshotRunner {
     private static func checkReturnCreates(model: AppModel, window: NSWindow) async {
         model.beginNewTask()
         try? await Task.sleep(for: .milliseconds(900))
+        await settle(window) { window.attachedSheet != nil }
         guard let sheet = window.attachedSheet else {
             log("CREATE no sheet")
             return
@@ -842,7 +821,7 @@ enum SnapshotRunner {
     private static func checkSidebar(model: AppModel, window: NSWindow, output: URL) async {
         let previousAutoHide = model.defaults.bool(forKey: SettingKey.sidebarAutoHides)
         model.defaults.set(false, forKey: SettingKey.sidebarAutoHides)
-        model.toggleSidebar()
+        postKey("s", keyCode: 1, [.command])
         try? await Task.sleep(for: .milliseconds(1100))
         capture(window, to: output.appending(path: "sidebar-hidden-light.png"))
         let savedDestination = model.destination
@@ -850,8 +829,12 @@ enum SnapshotRunner {
         try? await Task.sleep(for: .milliseconds(350))
         capture(window, to: output.appending(path: "sidebar-hidden-home-light.png"))
         model.destination = savedDestination
-        model.toggleSidebar()
+        postKey("s", keyCode: 1, [.command])
         try? await Task.sleep(for: .milliseconds(1100))
+        // The posted ⌘S runs on a later turn of the run loop; the traffic lights come back with it.
+        await settle(window) {
+            [.closeButton, .miniaturizeButton, .zoomButton].allSatisfy { window.standardWindowButton($0)?.isHidden == false }
+        }
         capture(window, to: output.appending(path: "sidebar-restored-light.png"))
         model.defaults.set(previousAutoHide, forKey: SettingKey.sidebarAutoHides)
         for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
@@ -904,6 +887,23 @@ enum SnapshotRunner {
     }
 
     /// Sends a key press through the main menu, as the keyboard would.
+    /// Posts a key press to the app's event queue, so AppKit handles it as it does a typed one: during
+    /// event handling, where SwiftUI applies a model change once it is complete. (`model.toggleSidebar()`
+    /// called from the runner's task could leave the window showing the old state: SwiftUI updated in
+    /// the middle of the change, read the old value, and missed the new one.)
+    static func postKey(_ key: String, keyCode: UInt16, _ modifiers: NSEvent.ModifierFlags) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            if let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+                isARepeat: false, keyCode: keyCode
+            ) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+    }
+
     static func press(_ key: String, _ modifiers: NSEvent.ModifierFlags, keyCode: UInt16 = 0) {
         // A real Shift key press carries the shifted character ("A" for ⇧⌘A).
         let typed = modifiers.contains(.shift) ? key.uppercased() : key
@@ -1426,6 +1426,14 @@ enum SnapshotRunner {
 
     private static func firstInProgressTask(in model: AppModel) -> TaskItem? {
         model.tasks.first { $0.status == .doing } ?? model.tasks.first
+    }
+
+    /// Waits up to 3 s for `isDone`, for a check that reads window state after a change (a sheet that
+    /// opens, controls that come back), instead of trusting a fixed sleep.
+    private static func settle(_ window: NSWindow, until isDone: () -> Bool) async {
+        for _ in 0..<30 where !isDone() {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     private static func capture(_ window: NSWindow, to url: URL) {

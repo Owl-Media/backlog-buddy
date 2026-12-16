@@ -490,14 +490,14 @@ private struct LaneHeader: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .glassButton(circle: true)
+                .pushButton()
                 .help("Add a task to \(lane.name)")
                 Menu {
                     LaneMenu(model: model, lane: lane)
                 } label: {
                     Image(systemName: "ellipsis")
                 }
-                .glassMenu(circle: true)
+                .pushMenu()
                 .help("Lane options")
             }
             .controlSize(.small)
@@ -562,19 +562,16 @@ private struct AddLaneColumn: View {
                 .onChange(of: isFocused) { if !isFocused { close() } }
                 .padding(.horizontal, 12)
                 .frame(width: laneWidth, height: 44, alignment: .leading)
-                .liquidGlass(in: RoundedRectangle(cornerRadius: Board.laneCorner, style: .continuous))
+                .contentSurface(in: RoundedRectangle(cornerRadius: Board.laneCorner, style: .continuous))
         } else {
             Button {
                 isEditing = true
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 13, weight: .semibold))
-                    .frame(width: Self.collapsedWidth, height: Self.collapsedWidth)
-                    .contentShape(Circle())
-                    .liquidGlass(in: Circle(), interactive: true)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .pushButton()
+            .controlSize(.large)
             .focusEffectDisabled()
             .help("Add Lane")
             .accessibilityLabel("Add Lane")

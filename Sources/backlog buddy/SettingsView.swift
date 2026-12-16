@@ -188,7 +188,6 @@ private struct SidebarSettings: View {
 private struct AppearanceSettings: View {
     @AppStorage(SettingKey.appearance) private var appearance: AppAppearance = .system
     @AppStorage(SettingKey.accent) private var accent: AccentChoice = .blue
-    @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .glass
     @AppStorage(SettingKey.density) private var density: CardDensity = .comfortable
 
     var body: some View {
@@ -224,11 +223,6 @@ private struct AppearanceSettings: View {
                 }
             }
             .settingAnchor(.accent)
-            Picker(SettingEntry.interfaceStyle.title, selection: $interfaceStyle) {
-                ForEach(SurfaceStyle.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .settingAnchor(.interfaceStyle)
             Picker(SettingEntry.density.title, selection: $density) {
                 ForEach(CardDensity.allCases) { Text($0.title).tag($0) }
             }

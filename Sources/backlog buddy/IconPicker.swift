@@ -13,14 +13,14 @@ struct IconPicker: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                GlassTabs(selection: $tab, options: [(.emoji, "Emoji"), (.icon, "Icon")])
+                SegmentedTabs(selection: $tab, options: [(.emoji, "Emoji"), (.icon, "Icon")])
                     .frame(width: 150)
                 Button {
                     icon = ""
                 } label: {
                     Image(systemName: "trash")
                 }
-                .glassButton(circle: true)
+                .pushButton()
                 .controlSize(.small)
                 .help("Remove the icon")
             }
@@ -42,13 +42,8 @@ struct IconPicker: View {
 
     private var emojiTab: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search", text: $query).textFieldStyle(.plain)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            TextField("Search", text: $query)
+                .textFieldStyle(.roundedBorder)
             ScrollViewReader { proxy in
                 ScrollView {
                     let items = query.trimmingCharacters(in: .whitespaces).isEmpty ? EmojiCatalog.all : EmojiCatalog.search(query)
