@@ -27,7 +27,7 @@ struct ManageProjectsView: View {
                     ForEach(active, id: \.id) { project in
                         row(project) {
                             Button("Archive") { change { model.archiveProject(project) } }
-                                .glassButton()
+                                .pushButton()
                         }
                     }
                     .onMove { from, to in
@@ -43,7 +43,7 @@ struct ManageProjectsView: View {
                     ForEach(archived, id: \.id) { project in
                         row(project) {
                             Button("Restore") { change { model.restoreProject(project) } }
-                                .glassButton()
+                                .pushButton()
                         }
                     }
                 }
@@ -91,7 +91,7 @@ struct ManageProjectsView: View {
             } label: {
                 Image(systemName: "trash")
             }
-            .glassButton(circle: true)
+            .pushButton()
             .controlSize(.small)
             .help("Delete…")
         }

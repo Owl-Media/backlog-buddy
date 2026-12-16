@@ -60,14 +60,23 @@ typealias ViewState<Value> = SwiftUI.State<Value>
                         laneId: lanes[0].id, title: "Review the old homepage", atTop: false)
                     _ = try store.archiveTask(id: item.id)
                 }
-                for (i, title) in [
-                    "Sketch the homepage", "Choose a typeface", "Check mobile navigation",
-                    "Publish a first draft",
-                ].enumerated() {
+                // One task in each state Home reports: in progress, overdue, due this week, up next, backlog.
+                let day = { (offset: Int) in Day.string(daysFromToday: offset) }
+                for (title, lane, priority, due) in [
+                    ("Sketch the homepage", 2, Priority.high, day(2)),
+                    ("Check mobile navigation", 1, .urgent, day(-2)),
+                    ("Choose a typeface", 1, .medium, day(3)),
+                    ("Write the About page", 1, .low, nil),
+                    ("Publish a first draft", 0, .medium, nil),
+                ] as [(String, Int, Priority, String?)] {
                     try store.saveTask(
-                        nil, laneId: lanes[i / 2].id, title: title, notes: "Review **spacing** and colors.",
-                        priority: .medium, kind: .task, dueDate: "2026-12-18", moduleId: m.id, labelIds: [l.id])
+                        nil, laneId: lanes[lane].id, title: title, notes: "Review **spacing** and colors.",
+                        priority: priority, kind: .task, dueDate: due, moduleId: m.id, labelIds: [l.id])
                 }
+                let reading = try store.createProject(name: "Reading List")
+                try store.saveTask(
+                    nil, laneId: store.lanes(projectId: reading.id)[1].id, title: "Finish “Shape Up”", notes: "",
+                    priority: .noPriority, kind: .task, dueDate: day(5), moduleId: nil, labelIds: [])
             }
         #endif
         try load()
@@ -126,6 +135,25 @@ typealias ViewState<Value> = SwiftUI.State<Value>
         }
     }
     func project(_ id: String) -> Project? { projects.first { $0.id == id } }
+    /// Home's lists across every active project.
+    var dashboard: Dashboard {
+        Dashboard(tasks: tasks, today: Day.today, horizon: Day.string(daysFromToday: 7))
+    }
+    /// Opens the New Task form on `projectID`'s first To Do lane; without a project, on the project a
+    /// task was last added to. With no projects at all it opens New Project instead.
+    func newTask(in projectID: String? = nil) {
+        let active = projects.filter { !$0.archived }
+        let last = UserDefaults.standard.string(forKey: "lastTaskProject")
+        guard let id = projectID ?? active.first(where: { $0.id == last })?.id ?? active.first?.id else {
+            sheet = .project(nil)
+            return
+        }
+        if let lane = newTaskLane(in: id) { sheet = .task(lane.id, nil) }
+    }
+    func newTaskLane(in projectID: String) -> Lane? {
+        let projectLanes = lanes.filter { $0.projectId == projectID }
+        return projectLanes.first { $0.status == .todo } ?? projectLanes.first
+    }
     func togglePin(_ kind: PinKind, _ id: String) {
         perform {
             if pins.contains(where: { $0.itemId == id }) {
@@ -161,9 +189,17 @@ struct ErrorAlert: ViewModifier {
     }
 }
 
+/// Where Home's navigation stack can go: a project, or one of Home's lists across all projects.
+enum Route: Hashable {
+    case project(String)
+    case bucket(Dashboard.Bucket)
+}
+
+/// The first screen: what needs attention across every project, then the projects themselves. The
+/// tiles work like Reminders' smart lists; New Task sits in the bottom toolbar, where a thumb reaches it.
 struct Home: View {
     @Environment(PhoneModel.self) var model
-    @ViewState var path: [String] = []
+    @ViewState var path: [Route] = []
     @ViewState var query = ""
     @ViewState var matches: SearchResults?
     @Environment(\.scenePhase) var phase
@@ -176,7 +212,7 @@ struct Home: View {
                     ForEach(matches.modules, id: \.id) { m in
                         NavigationLink(m.name) { ProjectPage(id: m.projectId, group: m.id) }
                     }
-                    ForEach(matches.tasks, id: \.id) { ItemRow(task: $0) }
+                    ForEach(matches.tasks, id: \.id) { ItemRow(task: $0, showsProject: true) }
                     if matches.tasks.isEmpty && matches.projects.isEmpty && matches.modules.isEmpty {
                         ContentUnavailableView.search(text: query)
                     }
@@ -184,13 +220,15 @@ struct Home: View {
                     let active = model.projects.filter { !$0.archived }
                     if active.isEmpty {
                         ContentUnavailableView {
-                            Label("No projects", systemImage: "rectangle.3.group")
+                            Label("No Projects", systemImage: "rectangle.3.group")
                         } description: {
-                            Text("Create a project or enable iCloud sync in Settings.")
+                            Text("Create a project to start adding tasks, or turn on iCloud sync in Settings.")
                         } actions: {
                             Button("New Project") { model.sheet = .project(nil) }
+                                .buttonStyle(.borderedProminent)
                         }
                     } else {
+                        dashboard
                         Section("Projects") {
                             ForEach(active, id: \.id) { projectLink($0) }
                                 .onMove { from, to in
@@ -200,18 +238,7 @@ struct Home: View {
                                             id: active[i].id, index: UInt32(to > i ? to - 1 : to))
                                     }
                                 }
-                        }
-                        let current = model.tasks.filter { $0.archivedAt == nil && $0.status != .done }
-                        let due = current.filter { $0.dueDate != nil }.sorted {
-                            ($0.dueDate ?? "") < ($1.dueDate ?? "")
-                        }
-                        if !due.isEmpty {
-                            Section("Due dates") { ForEach(due.prefix(8), id: \.id) { ItemRow(task: $0) } }
-                        }
-                        Section("Recent work") {
-                            ForEach(current.sorted { $0.createdAt > $1.createdAt }.prefix(10), id: \.id) {
-                                ItemRow(task: $0)
-                            }
+                            Button("New Project", systemImage: "plus") { model.sheet = .project(nil) }
                         }
                     }
                     let archived = model.projects.filter(\.archived)
@@ -228,8 +255,13 @@ struct Home: View {
                     }
                 }
             }
-            .navigationDestination(for: String.self) { ProjectPage(id: $0) }
-            .navigationTitle("backlog buddy")
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .project(let id): ProjectPage(id: id)
+                case .bucket(let bucket): BucketList(bucket: bucket)
+                }
+            }
+            .navigationTitle("Home")
             #if DEBUG && targetEnvironment(simulator)
                 .task {
                     guard let screen = ProcessInfo.processInfo.environment["APP_SCREEN"],
@@ -237,12 +269,16 @@ struct Home: View {
                     else { return }
                     if screen == "Task", let item = model.tasks.first {
                         model.sheet = .task(item.laneId, item)
+                    } else if screen == "NewTask" {
+                        model.newTask()
                     } else if screen == "Settings" {
                         model.sheet = .settings
                     } else if screen == "Project" {
                         model.sheet = .project(p)
+                    } else if screen == "Overdue" {
+                        path = [.bucket(.overdue)]
                     } else if screen != "Home" {
-                        path = [p.id]
+                        path = [.project(p.id)]
                     }
                 }
             #endif
@@ -254,11 +290,8 @@ struct Home: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Settings", systemImage: "gearshape") { model.sheet = .settings }
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    EditButton()
-                    Button("New project", systemImage: "plus") { model.sheet = .project(nil) }
-                }
             }
+            .newTaskBar()
         }
         .sheet(item: $model.sheet) { editor in
             NavigationStack {
@@ -283,19 +316,166 @@ struct Home: View {
             }
         }
     }
-    func projectLink(_ p: Project) -> some View {
-        NavigationLink(value: p.id) {
-            HStack {
-                if p.icon.first?.isASCII == false {
-                    Text(p.icon)
-                } else {
-                    Image(systemName: p.icon.isEmpty ? "folder" : p.icon).foregroundStyle(
-                        Color.projectColor(p.color))
+
+    /// The four tiles, then what is in progress and the next few things to pick up.
+    @ViewBuilder var dashboard: some View {
+        let board = model.dashboard
+        Section {
+            DashboardTiles(board: board) { path.append(.bucket($0)) }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+        if board.inProgress.isEmpty && board.upNext.isEmpty {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Nothing planned").font(.headline)
+                    Text("Add a task, or move one from a backlog to To Do, and it shows here.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }.padding(.vertical, 4)
+            }
+        }
+        preview(.inProgress, board.inProgress, limit: 5)
+        preview(.upNext, board.upNext, limit: 3)
+    }
+
+    @ViewBuilder func preview(_ bucket: Dashboard.Bucket, _ items: [TaskItem], limit: Int) -> some View {
+        if !items.isEmpty {
+            Section(bucket.title) {
+                ForEach(items.prefix(limit), id: \.id) { ItemRow(task: $0, showsProject: true) }
+                if items.count > limit {
+                    Button("Show All \(items.count)") { path.append(.bucket(bucket)) }
                 }
+            }
+        }
+    }
+
+    func projectLink(_ p: Project) -> some View {
+        NavigationLink(value: Route.project(p.id)) {
+            HStack {
+                ProjectIcon(project: p)
                 Text(p.name)
                 Spacer()
-                Text(p.key).font(.caption.monospaced()).foregroundStyle(.secondary)
+                let open = model.tasks.filter {
+                    $0.projectId == p.id && $0.archivedAt == nil && $0.status != .done
+                }.count
+                Text(String(open)).foregroundStyle(.secondary).monospacedDigit()
+                    .accessibilityLabel("\(open) open")
             }
-        }.contextMenu { Button("Project Settings") { model.sheet = .project(p) } }
+        }.contextMenu {
+            Button("New Task", systemImage: "plus") { model.newTask(in: p.id) }
+            Button("Project Settings", systemImage: "gearshape") { model.sheet = .project(p) }
+        }
+    }
+}
+
+/// Overdue, Due This Week, In Progress, and Up Next, each with its count, two to a row.
+struct DashboardTiles: View {
+    let board: Dashboard
+    let open: (Dashboard.Bucket) -> Void
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            ForEach(Dashboard.Bucket.allCases, id: \.self) { bucket in
+                Button { open(bucket) } label: { tile(bucket) }.buttonStyle(.plain)
+            }
+        }
+    }
+    func tile(_ bucket: Dashboard.Bucket) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                Image(systemName: bucket.symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(bucket.color, in: Circle())
+                Spacer()
+                Text(String(board[bucket].count)).font(.title.bold()).monospacedDigit()
+            }
+            Text(bucket.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// One of Home's lists, across every project, most pressing first.
+struct BucketList: View {
+    @Environment(PhoneModel.self) var model
+    let bucket: Dashboard.Bucket
+    var body: some View {
+        let items = model.dashboard[bucket]
+        List {
+            if items.isEmpty {
+                ContentUnavailableView(bucket.emptyTitle, systemImage: bucket.symbol)
+            } else {
+                ForEach(items, id: \.id) { ItemRow(task: $0, showsProject: true) }
+            }
+        }
+        .navigationTitle(bucket.title)
+        .newTaskBar(search: false)
+    }
+}
+
+/// The primary action on every main screen: a new task in `projectID`, or in the project used last.
+struct NewTaskButton: View {
+    @Environment(PhoneModel.self) var model
+    var projectID: String?
+    var body: some View {
+        // Title and icon, like Reminders' New Reminder: a bare plus would read as New Project.
+        Button { model.newTask(in: projectID) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "plus.circle.fill")
+                Text("New Task")
+            }.fontWeight(.semibold)
+        }
+        .accessibilityLabel("New Task")
+    }
+}
+
+extension View {
+    /// The bottom toolbar: New Task on the left and, with `search`, the search field on the right.
+    @ViewBuilder func newTaskBar(projectID: String? = nil, search: Bool = true) -> some View {
+        if #available(iOS 26, *) {
+            toolbar {
+                ToolbarItem(placement: .bottomBar) { NewTaskButton(projectID: projectID) }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                if search { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
+            }
+        } else {
+            toolbar {
+                ToolbarItem(placement: .bottomBar) { NewTaskButton(projectID: projectID) }
+            }
+        }
+    }
+}
+
+extension Dashboard.Bucket {
+    var symbol: String {
+        switch self {
+        case .overdue: "exclamationmark"
+        case .dueSoon: "calendar"
+        case .inProgress: "circle.lefthalf.filled"
+        case .upNext: "list.bullet"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .overdue: .red
+        case .dueSoon: .blue
+        case .inProgress: .orange
+        case .upNext: .gray
+        }
+    }
+    var emptyTitle: String {
+        switch self {
+        case .overdue: "Nothing Overdue"
+        case .dueSoon: "Nothing Due This Week"
+        case .inProgress: "Nothing in Progress"
+        case .upNext: "Nothing Up Next"
+        }
     }
 }

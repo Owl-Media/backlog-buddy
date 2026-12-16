@@ -192,25 +192,33 @@ private struct StatTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
-/// A titled section on Liquid Glass (Overview and Home), like the Modules and Labels cards.
+/// A titled section on the content surface (Overview and Home), like the Modules and Labels cards.
 struct Card<Content: View>: View {
     let title: String
     let symbol: String
+    /// A count after the title, such as how many work items the card lists.
+    var detail: String?
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(title, systemImage: symbol)
-                .font(.headline)
+            HStack(spacing: 6) {
+                Label(title, systemImage: symbol)
+                if let detail {
+                    Text(detail).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            .font(.headline)
             content
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Fill the row, so cards side by side (Home's grid) end at the same height.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(16)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -224,7 +232,7 @@ private struct EmptyLine: View {
             Text(text).foregroundStyle(.secondary)
             Spacer()
             Button(action, action: perform)
-                .glassButton()
+                .pushButton()
                 .controlSize(.small)
         }
     }
@@ -238,9 +246,11 @@ struct TaskListCard: View {
     let empty: String
     var showsProject = false
     var isCompact = true
+    /// How many work items there are in all, when `tasks` shows only the first few.
+    var count: Int?
 
     var body: some View {
-        Card(title: title, symbol: symbol) {
+        Card(title: title, symbol: symbol, detail: count.map(String.init)) {
             if tasks.isEmpty {
                 Text(empty).foregroundStyle(.secondary)
             } else {
@@ -254,6 +264,14 @@ struct TaskListCard: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(RowButtonStyle())
+                    }
+                    if let count, count > tasks.count {
+                        Text("\(count - tasks.count) more")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 6)
+                            .padding(.top, 4)
                     }
                 }
             }
@@ -286,7 +304,7 @@ struct LabelsView: View {
                     Text("Labels sort work across modules, like Bug, Design, or Docs.")
                 } actions: {
                     Button("Add Labels") { model.projectBeingEdited = model.selectedProject }
-                        .glassButton(prominent: true)
+                        .pushButton(prominent: true)
                 }
             } else {
                 ScrollView {
@@ -327,12 +345,12 @@ private struct LabelCard: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             Button("View on Board") { model.showWorkItems(label: label) }
-                .glassButton()
+                .pushButton()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(16)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -350,7 +368,7 @@ struct ModulesView: View {
                     Text("A module groups related work, like an epic or a feature, so you can see how far it is.")
                 } actions: {
                     Button("New Module") { model.isCreatingModule = true }
-                        .glassButton(prominent: true)
+                        .pushButton(prominent: true)
                 }
             } else {
                 ScrollView {
@@ -384,7 +402,7 @@ private struct ModuleCard: View {
                 } label: {
                     Image(systemName: "ellipsis")
                 }
-                .glassMenu(circle: true)
+                .pushMenu()
                 .controlSize(.small)
             }
             Text(module.description.isEmpty ? "No description." : module.description)
@@ -400,12 +418,12 @@ private struct ModuleCard: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             Button("View on Board") { model.showWorkItems(module: module) }
-                .glassButton()
+                .pushButton()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(16)
-        .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .contextMenu {
             PinMenuItem(model: model, kind: .module, itemID: module.id, projectID: module.projectId)
             Button("Edit…") { model.moduleBeingEdited = module }
@@ -459,10 +477,10 @@ struct SheetButtons: View {
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
-                .glassButton()
+                .pushButton()
             Button(isNew ? "Create" : "Save", action: save)
                 .keyboardShortcut(.defaultAction)
-                .glassButton(prominent: true)
+                .pushButton(prominent: true)
                 .disabled(!canSave)
         }
         .padding(16)

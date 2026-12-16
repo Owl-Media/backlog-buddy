@@ -1,28 +1,12 @@
 import BacklogBuddyCore
 import SwiftUI
 
-/// Across all projects: what is overdue, what is due this week, what is in progress, and each project's progress.
+/// Across all projects: what is overdue, due this week, in progress, and up next (the same lists as the
+/// iPhone's Home, from `Dashboard`), then each project's progress. New Work Item is the page's main action.
 struct HomeView: View {
     let model: AppModel
-
-    private var open: [TaskItem] {
-        model.tasks.filter { $0.status != .done }
-    }
-
-    private var overdue: [TaskItem] {
-        open.filter { $0.dueDate.map(Day.isOverdue) ?? false }.sorted { ($0.dueDate ?? "") < ($1.dueDate ?? "") }
-    }
-
-    private var dueThisWeek: [TaskItem] {
-        let horizon = Day.string(daysFromToday: 7)
-        return open
-            .filter { task in task.dueDate.map { !Day.isOverdue($0) && $0 <= horizon } ?? false }
-            .sorted { ($0.dueDate ?? "") < ($1.dueDate ?? "") }
-    }
-
-    private var inProgress: [TaskItem] {
-        open.filter { $0.status == .doing }
-    }
+    /// Rows a card shows before it says how many more there are.
+    private static let limit = 6
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: .now) {
@@ -40,26 +24,33 @@ struct HomeView: View {
                 Text("Create a project to start planning, or import data with File > Import.")
             } actions: {
                 Button("New Project") { model.beginNewProject() }
-                    .glassButton(prominent: true)
+                    .pushButton(prominent: true)
             }
         } else {
+            let board = Dashboard(tasks: model.tasks, today: Day.today, horizon: Day.string(daysFromToday: 7))
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(greeting).font(.largeTitle.weight(.semibold))
-                        Text(Date.now.formatted(date: .complete, time: .omitted))
-                            .foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(greeting).font(.largeTitle.weight(.semibold))
+                            Text(Date.now.formatted(date: .complete, time: .omitted))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        NewWorkItemButton(model: model)
+                            .controlSize(.large)
                     }
-                    HStack(alignment: .top, spacing: 16) {
-                        TaskListCard(model: model, title: "Overdue", symbol: "exclamationmark.circle",
-                                     tasks: Array(overdue.prefix(8)), empty: "Nothing overdue.", showsProject: true)
-                        TaskListCard(model: model, title: "Due this week", symbol: "calendar",
-                                     tasks: Array(dueThisWeek.prefix(8)), empty: "Nothing due this week.",
-                                     showsProject: true)
+                    Grid(horizontalSpacing: 16, verticalSpacing: 16) {
+                        GridRow {
+                            card(.overdue, board, symbol: "exclamationmark.circle", empty: "Nothing overdue.")
+                            card(.dueSoon, board, symbol: "calendar", empty: "Nothing due this week.")
+                        }
+                        GridRow {
+                            card(.inProgress, board, symbol: "circle.lefthalf.filled", empty: "Nothing in progress.")
+                            card(.upNext, board, symbol: "circle",
+                                 empty: "Nothing in To Do. Plan work from a backlog, or add a work item.")
+                        }
                     }
-                    TaskListCard(model: model, title: "In progress", symbol: "circle.lefthalf.filled",
-                                 tasks: Array(inProgress.prefix(10)), empty: "Nothing in progress.", showsProject: true,
-                                 isCompact: false)
                     Card(title: "Projects", symbol: "square.stack.3d.up") {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12)], spacing: 12) {
                             ForEach(model.projects, id: \.id) { project in
@@ -73,11 +64,18 @@ struct HomeView: View {
             }
         }
     }
+
+    private func card(_ bucket: Dashboard.Bucket, _ board: Dashboard, symbol: String, empty: String) -> some View {
+        let tasks = board[bucket]
+        return TaskListCard(model: model, title: bucket.title, symbol: symbol, tasks: Array(tasks.prefix(Self.limit)),
+                            empty: empty, showsProject: true, count: tasks.count)
+    }
 }
 
 private struct ProjectProgressTile: View {
     let model: AppModel
     let project: Project
+    @ViewState private var isHovered = false
 
     var body: some View {
         let tasks = model.tasks.filter { $0.projectId == project.id }
@@ -102,9 +100,14 @@ private struct ProjectProgressTile: View {
                 .foregroundStyle(.secondary)
             }
             .padding(12)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous), interactive: true)
+            // Inside the Projects card: a tint, not a second card (or glass) inside the first.
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(isHovered ? 0.08 : 0.045))
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }

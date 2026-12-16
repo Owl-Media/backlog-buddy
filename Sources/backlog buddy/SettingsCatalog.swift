@@ -96,9 +96,6 @@ extension SettingEntry {
     static let accent = SettingEntry(
         id: SettingKey.accent, pane: .appearance, title: "Accent color",
         keywords: "colour tint highlight " + options(AccentChoice.self, \.title))
-    static let interfaceStyle = SettingEntry(
-        id: SettingKey.interfaceStyle, pane: .appearance, title: "Interface style",
-        keywords: "buttons panels glass solid transparent " + options(SurfaceStyle.self, \.title))
     static let density = SettingEntry(
         id: SettingKey.density, pane: .appearance, title: "Card density",
         keywords: "spacing size " + options(CardDensity.self, \.title))
@@ -183,7 +180,7 @@ extension SettingEntry {
         SettingEntry(id: paneID(pane), pane: pane, title: "\(pane.title) Settings", keywords: "preferences")
     } + [
         launchPage, newTaskPosition, commitDestination, confirmDeletes,
-        appearance, accent, interfaceStyle, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
+        appearance, accent, density, pageFrame, pageFrameWidth, pageCornerRadius, pageFrameInFullScreen,
         sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showBacklogColumn, swimlanes, doneWindow,
         dataFile, cloudSync, automaticBackups, lastBackup, transfer,

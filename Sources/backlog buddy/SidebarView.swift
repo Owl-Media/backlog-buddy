@@ -1,7 +1,7 @@
 import BacklogBuddyCore
 import SwiftUI
 
-/// The sidebar works like Arc's: Home stays pinned on top, the middle shows one project at a time
+/// The sidebar works like Arc's: Search and Home stay pinned on top, the middle shows one project at a time
 /// (its sections, pins, modules, and labels), and the project icons along the bottom switch between them.
 /// A two-finger swipe in the sidebar (or the mouse's back and forward buttons) slides to the next or
 /// previous project, and the theme color blends from one project to the other under the fingers.
@@ -37,10 +37,18 @@ struct SidebarView: View {
                 .gesture(WindowDragGesture())
                 .allowsWindowActivationEvents(true)
                 .padding(.bottom, 2)
-            SearchButton { model.isSearching = true }
-                .focusEffectDisabled()
-                // The header is inset 16 points, the rows 10: reach out to the rows' edges.
-                .padding(.horizontal, -6)
+            VStack(spacing: 4) {
+                SearchButton { model.isSearching = true }
+                    .focusEffectDisabled()
+                // Home, the work of every project, stays in reach whichever project the pages show.
+                SidebarRow(title: "Home", symbol: "house", detail: "⌘0", isSelected: model.destination == .home) {
+                    model.destination = .home
+                }
+                .accessibilityIdentifier("sidebar.home")
+                .help("Work across all projects (⌘0)")
+            }
+            // The header is inset 16 points, the rows 10: reach out to the rows' edges.
+            .padding(.horizontal, -6)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
@@ -117,7 +125,7 @@ private struct PagerPages: View {
                         Text("Projects show here one at a time.")
                     } actions: {
                         Button("New Project") { model.beginNewProject() }
-                            .glassButton(prominent: true)
+                            .pushButton(prominent: true)
                     }
                 }
             }
@@ -169,6 +177,9 @@ private struct SpacePage: View {
                     .appKitPopover(isPresented: isEditingTheme, arrowEdge: .trailing) {
                         ThemeEditor(model: model, project: project)
                     }
+
+                ProjectSwitcher(model: model, project: project)
+                    .padding(.bottom, 6)
 
                 ForEach(ProjectTab.allCases) { tab in
                     SidebarRow(title: tab.title, symbol: tab.symbol, isSelected: isSelected(tab)) { open(tab) }
@@ -245,6 +256,62 @@ private struct SpacePage: View {
     }
 }
 
+/// The name of the project this page belongs to, as a pop-up button listing every project, so it is
+/// always clear which project the rows below open and any other is one click away.
+private struct ProjectSwitcher: View {
+    let model: AppModel
+    let project: Project
+    @ViewState private var isHovered = false
+
+    var body: some View {
+        Menu {
+            Section("Projects") {
+                ForEach(Array(model.projects.enumerated()), id: \.element.id) { index, other in
+                    Button {
+                        model.pager.show(other.id, model: model)
+                    } label: {
+                        if other.id == project.id {
+                            Label(other.name, systemImage: "checkmark")
+                        } else {
+                            Text(other.name)
+                        }
+                    }
+                    .help(index < 9 ? "\(other.name) (⌃\(index + 1))" : other.name)
+                }
+            }
+            Divider()
+            Button("All Projects…") { model.showProjectList() }
+            Button("New Project…") { model.beginNewProject() }
+        } label: {
+            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+            HStack(spacing: 8) {
+                ProjectTile(icon: project.icon, size: 20)
+                Text(project.name.isEmpty ? "Untitled" : project.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .contentShape(shape)
+            .rowHighlight(in: shape, isSelected: false, isHovered: isHovered)
+        }
+        .onHover { isHovered = $0 }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .focusEffectDisabled()
+        .accessibilityLabel("Project: \(project.name)")
+        .accessibilityHint("Switch to another project")
+        .accessibilityIdentifier("sidebar.projectSwitcher")
+        .help("Switch Project")
+    }
+}
+
 /// A sidebar line with an icon, a title, and an optional trailing detail. The open one sits on a pill.
 struct SidebarRow: View {
     let title: String
@@ -285,20 +352,15 @@ struct SidebarRow: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
-        .background {
-            // The selected row sits on glass, like the sidebar's other controls.
-            if isSelected {
-                Color.clear.liquidGlass(in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            } else {
-                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isHovered ? Color.primary.opacity(0.07) : .clear)
-            }
-        }
+        // The selected row on a flat tint, like Finder's and Mail's sidebars: glass is for controls.
+        .rowHighlight(in: RoundedRectangle(cornerRadius: 9, style: .continuous), isSelected: isSelected, isHovered: isHovered)
         .contentShape(Rectangle())
     }
 }
 
 struct SearchButton: View {
     let action: () -> Void
+    @ViewState private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -318,9 +380,10 @@ struct SearchButton: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 30)
             .contentShape(shape)
-            .liquidGlass(in: shape, interactive: true)
+            .background(shape.fill(Color.primary.opacity(isHovered ? 0.09 : 0.06)))
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
         .help("Search work items and projects (⌘K)")
     }
 }

@@ -33,17 +33,15 @@ struct NewProjectPage: View {
                             isPickingIcon.toggle()
                         } label: {
                             ProjectGlyph(icon: draft.icon, size: 13)
-                                .frame(width: 30, height: 30)
-                                .contentShape(Circle())
-                                .liquidGlass(in: Circle(), interactive: true)
                         }
-                        .buttonStyle(.plain)
+                        .pushButton()
+                        .controlSize(.large)
                         .help("Icon and color")
                         .appKitPopover(isPresented: $isPickingIcon, arrowEdge: .trailing) {
                             IconPicker(icon: field(\.icon, draft))
                         }
                         TextField("Project name", text: field(\.name, draft))
-                            .glassField()
+                            .standardField()
                             .focused($isNameFocused)
                             .onSubmit(create)
                     }
@@ -54,7 +52,7 @@ struct NewProjectPage: View {
                                 .foregroundStyle(.secondary)
                                 .frame(width: 28, alignment: .leading)
                             TextField(model.draftKey.isEmpty ? "KEY" : model.draftKey, text: keyField)
-                                .glassField()
+                                .standardField()
                                 .onSubmit(create)
                         }
                         Text("Tasks show as \(model.draftKey.isEmpty ? "KEY" : model.draftKey)-1")
@@ -69,7 +67,7 @@ struct NewProjectPage: View {
                         Label("Choose a Theme…", systemImage: "paintpalette")
                             .frame(maxWidth: .infinity)
                     }
-                    .glassButton()
+                    .pushButton()
                     .controlSize(.large)
                     .appKitPopover(isPresented: isEditingTheme, arrowEdge: .trailing) {
                         ThemeEditor(model: model, project: draft)
@@ -80,11 +78,11 @@ struct NewProjectPage: View {
                             Text("Create Project")
                                 .frame(maxWidth: .infinity)
                         }
-                        .glassButton(prominent: true)
+                        .pushButton(prominent: true)
                         .controlSize(.large)
                         .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
                         Button("Cancel") { model.cancelNewProject() }
-                            .glassButton()
+                            .pushButton()
                             .help("Cancel (Escape)")
                     }
                     .padding(.top, 4)
@@ -166,11 +164,9 @@ struct PlusPage: View {
 }
 
 private extension View {
-    /// A plain text field on a glass capsule, like the controls around it.
-    func glassField() -> some View {
-        textFieldStyle(.plain)
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .liquidGlass(in: Capsule())
+    /// The standard rounded text field, at the height of the large controls around it.
+    func standardField() -> some View {
+        textFieldStyle(.roundedBorder)
+            .controlSize(.large)
     }
 }

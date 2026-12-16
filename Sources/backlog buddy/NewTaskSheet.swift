@@ -34,11 +34,24 @@ struct NewTaskSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // The work item goes on the board you're on; its project shows here, not as a choice.
+            // A new work item can go to any project (it starts on the one on screen); an existing one
+            // shows its project as the start of its breadcrumb.
             HStack(spacing: 6) {
                 if let project = model.project(withID: draft.projectID) {
-                    ProjectTile(icon: project.icon, size: 18)
-                    Text(project.name).foregroundStyle(.secondary)
+                    if isEditing {
+                        ProjectTile(icon: project.icon, size: 18)
+                        Text(project.name).foregroundStyle(.secondary)
+                    } else {
+                        PropertyMenu(symbol: project.icon.isEmpty || ProjectIcons.isEmoji(project.icon) ? "folder" : project.icon,
+                                     title: project.name) {
+                            Picker("Project", selection: projectSelection) {
+                                ForEach(model.projects, id: \.id) { Text($0.name).tag($0.id) }
+                            }
+                            .pickerStyle(.inline)
+                        }
+                        .help("Project")
+                        .accessibilityIdentifier("newWorkItem.project")
+                    }
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.tertiary)
@@ -119,10 +132,10 @@ struct NewTaskSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                    .glassButton()
+                    .pushButton()
                 Button(isEditing ? "Save" : "Create", action: finish)
                     .keyboardShortcut(.return, modifiers: .command)
-                    .glassButton(prominent: true)
+                    .pushButton(prominent: true)
                     .disabled(!canCreate)
                     .help(isEditing ? "Save (⌘↩)" : "Create (⌘↩)")
             }
@@ -130,6 +143,23 @@ struct NewTaskSheet: View {
         .padding(20)
         .frame(width: 820)
         .onAppear { focused = .title }
+    }
+
+    /// Moving a new work item to another project starts it on that project's To Do lane, without the
+    /// labels and module of the old one.
+    private var projectSelection: Binding<String> {
+        Binding(
+            get: { draft.projectID },
+            set: { id in
+                guard id != draft.projectID, let lane = model.newTaskLane(inProject: id) else { return }
+                draft.projectID = id
+                draft.laneID = lane.id
+                draft.labelIDs = []
+                draft.moduleID = nil
+                draft.commitID = nil
+                draft.commitDate = nil
+            }
+        )
     }
 
     private var labelSummary: String {
@@ -161,7 +191,7 @@ struct NewTaskSheet: View {
     }
 }
 
-/// A glass chip that opens a menu of one property's values.
+/// A push button that opens a menu of one property's values.
 private struct PropertyMenu<Content: View>: View {
     let symbol: String
     let title: String
@@ -173,7 +203,7 @@ private struct PropertyMenu<Content: View>: View {
         } label: {
             Label(title, systemImage: symbol)
         }
-        .glassMenu()
+        .pushMenu()
         .controlSize(.small)
     }
 }

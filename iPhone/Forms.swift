@@ -3,10 +3,14 @@ import SwiftUI
 
 struct FormActions: ToolbarContent {
     @Environment(\.dismiss) var dismiss
+    var confirm = "Save"
+    var canSave = true
     let save: () -> Bool
     var body: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) { Button("Save") { if save() { dismiss() } } }
+        ToolbarItem(placement: .confirmationAction) {
+            Button(confirm) { if save() { dismiss() } }.disabled(!canSave)
+        }
     }
 }
 
@@ -258,6 +262,8 @@ struct TaskForm: View {
     @ViewState var preview = false
     @ViewState var saved: TaskItem?
     @ViewState var ready = false
+    @ViewState var projectID = ""
+    @FocusState var titleFocused: Bool
     var draft: TaskItem? {
         guard var t = saved else { return nil }
         t.title = title
@@ -272,6 +278,7 @@ struct TaskForm: View {
     }
     func save() -> Bool {
         model.perform {
+            if saved == nil { UserDefaults.standard.set(projectID, forKey: "lastTaskProject") }
             saved = try model.store.saveTask(
                 saved, laneId: laneID, title: title, notes: notes, priority: priority, kind: kind,
                 dueDate: dated ? day.string(from: due) : nil, moduleId: module, labelIds: Array(labels),
@@ -281,7 +288,8 @@ struct TaskForm: View {
     }
     @ViewState var confirm = false
     @AppStorage("atTop") var atTop = false
-    var project: String { model.lanes.first { $0.id == lane }?.projectId ?? "" }
+    var project: String { projectID }
+    var hasTitle: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var day: DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -291,7 +299,7 @@ struct TaskForm: View {
     var body: some View {
         Form {
             Section {
-                TextField("Title", text: $title, axis: .vertical).font(.headline)
+                TextField("Title", text: $title, axis: .vertical).font(.headline).focused($titleFocused)
                 if preview {
                     NotesPreview(text: $notes)
                 } else {
@@ -305,6 +313,18 @@ struct TaskForm: View {
                 }
             }
             Section {
+                if task == nil {
+                    // From Home a new task can go to any project; it starts on that project's To Do lane.
+                    Picker("Project", selection: $projectID) {
+                        ForEach(model.projects.filter { !$0.archived }, id: \.id) { Text($0.name).tag($0.id) }
+                    }
+                    .onChange(of: projectID) {
+                        guard ready, model.lanes.first(where: { $0.id == laneID })?.projectId != projectID else { return }
+                        laneID = model.newTaskLane(in: projectID)?.id ?? ""
+                        module = nil
+                        labels = []
+                    }
+                }
                 Picker("Lane", selection: $laneID) {
                     ForEach(model.lanes.filter { $0.projectId == project }, id: \.id) {
                         Text($0.name).tag($0.id)
@@ -325,13 +345,16 @@ struct TaskForm: View {
                 Toggle("Due date", isOn: $dated)
                 if dated { DatePicker("Due", selection: $due, displayedComponents: .date) }
             }
-            Section("Labels") {
-                ForEach(model.labels.filter { $0.projectId == project }, id: \.id) { l in
-                    Toggle(
-                        l.name,
-                        isOn: Binding(
-                            get: { labels.contains(l.id) },
-                            set: { if $0 { labels.insert(l.id) } else { labels.remove(l.id) } }))
+            let projectLabels = model.labels.filter { $0.projectId == project }
+            if !projectLabels.isEmpty {
+                Section("Labels") {
+                    ForEach(projectLabels, id: \.id) { l in
+                        Toggle(
+                            l.name,
+                            isOn: Binding(
+                                get: { labels.contains(l.id) },
+                                set: { if $0 { labels.insert(l.id) } else { labels.remove(l.id) } }))
+                    }
                 }
             }
             if let t = task {
@@ -371,12 +394,14 @@ struct TaskForm: View {
                 }
             }
         }.navigationTitle(
-            task.map { (model.project(project)?.key ?? "") + "-" + String($0.number) } ?? "New Work Item"
+            task.map { (model.project(project)?.key ?? "") + "-" + String($0.number) } ?? "New Task"
         ).navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 guard !ready else { return }
                 laneID = lane
+                projectID = model.lanes.first { $0.id == lane }?.projectId ?? ""
                 ready = true
+                if task == nil { titleFocused = true }
                 saved = task
                 if let t = task {
                     title = t.title
@@ -400,7 +425,7 @@ struct TaskForm: View {
             }
             .toolbar {
                 if task == nil {
-                    FormActions { save() }
+                    FormActions(confirm: "Add", canSave: hasTitle) { save() }
                 } else {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { if draft == saved || save() { dismiss() } }

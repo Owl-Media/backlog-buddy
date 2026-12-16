@@ -10,22 +10,28 @@ extension AppModel {
         defaults.choice(SettingKey.newTaskPosition, default: NewTaskPosition.bottom) == .top
     }
 
-    /// Opens the "New work item" sheet for `lane`, or the first To Do lane of the project on screen
-    /// (from Home, the one whose page the sidebar shows).
+    /// Opens the "New work item" sheet for `lane`, or the first To Do lane of the project on screen.
+    /// From Home it starts on the project the last work item went to, else the one the sidebar shows;
+    /// the sheet can change it.
     func beginNewTask(in lane: Lane? = nil) {
-        let projectID = lane?.projectId ?? selectedProject?.id ?? spaceProject?.id ?? projects.first?.id
+        let lastUsed = defaults.string(forKey: SettingKey.lastTaskProjectID).flatMap(project(withID:))?.id
+        let projectID = lane?.projectId ?? selectedProject?.id ?? lastUsed ?? spaceProject?.id ?? projects.first?.id
         guard let projectID else {
             beginNewProject()
             return
         }
-        let projectLanes = lanes(forProject: projectID)
-        let target = lane ?? projectLanes.first { $0.status == .todo } ?? projectLanes.first
-        guard let target else { return }
+        guard let target = lane ?? newTaskLane(inProject: projectID) else { return }
         var draft = TaskDraft(projectID: projectID, laneID: target.id)
         if projectID == selectedProject?.id {
             draft.moduleID = moduleFilter
         }
         taskDraft = draft
+    }
+
+    /// Where a new work item in `projectID` goes unless one says otherwise: the first To Do lane.
+    func newTaskLane(inProject projectID: String) -> Lane? {
+        let projectLanes = lanes(forProject: projectID)
+        return projectLanes.first { $0.status == .todo } ?? projectLanes.first
     }
 
     /// Creates the task described by `draft`. Returns `false` and shows the error when the store refuses.
@@ -46,6 +52,7 @@ extension AppModel {
         if !draft.labelIDs.isEmpty {
             attempt { try store.setTaskLabels(taskId: task.id, labelIds: Array(draft.labelIDs)) }
         }
+        defaults.set(draft.projectID, forKey: SettingKey.lastTaskProjectID)
         reloadTasks()
         return true
     }

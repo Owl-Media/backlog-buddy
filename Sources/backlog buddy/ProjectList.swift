@@ -50,7 +50,7 @@ struct ProjectList: View {
                     model.beginNewProject()
                 }
             }
-            .glassButton()
+            .pushButton()
             .controlSize(.small)
             .padding(10)
         }

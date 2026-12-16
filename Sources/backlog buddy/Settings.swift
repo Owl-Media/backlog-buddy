@@ -20,6 +20,8 @@ enum SettingKey {
     static let swimlanes = "swimlanes"
     static let launchPage = "launchPage"
     static let lastProjectID = "lastProjectID"
+    /// The project the last new work item went to; New Work Item on Home starts there.
+    static let lastTaskProjectID = "lastTaskProjectID"
     static let newTaskPosition = "newTaskPosition"
     static let confirmDeletes = "confirmDeletes"
     static let automaticBackups = "automaticBackups"
@@ -32,7 +34,6 @@ enum SettingKey {
     static let foldedSidebarSections = "foldedSidebarSections"
     static let sidebarAutoHides = "sidebarAutoHides"
     static let cardStyle = "cardStyle"
-    static let interfaceStyle = "interfaceStyle"
     static let pageFrame = "pageFrame"
     static let pageFrameWidth = "pageFrameWidth"
     static let pageCornerRadius = "pageCornerRadius"
@@ -67,7 +68,6 @@ enum SettingKey {
             foldedSidebarSections: "",
             sidebarAutoHides: true,
             cardStyle: SurfaceStyle.glass.rawValue,
-            interfaceStyle: SurfaceStyle.glass.rawValue,
             pageFrame: true,
             pageFrameWidth: PageFrame.defaultWidth,
             pageCornerRadius: PageFrame.defaultCornerRadius,
@@ -224,8 +224,8 @@ enum SwimlaneGroup: String, CaseIterable, Identifiable {
     }
 }
 
-/// Solid, or Liquid Glass: board cards (Settings > Board), and the buttons, menus, and panels around
-/// them (Settings > Appearance).
+/// Solid, or Liquid Glass: board cards (Settings > Board > Cards). Buttons, menus, and content are
+/// always the system's own and flat.
 enum SurfaceStyle: String, CaseIterable, Identifiable {
     case solid, glass
 

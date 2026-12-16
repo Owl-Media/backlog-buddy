@@ -273,7 +273,7 @@ struct SidebarToggle: View {
         } label: {
             Image(systemName: "sidebar.left")
         }
-        .glassButton(circle: true)
+        .pushButton()
         .controlSize(.small)
         .focusEffectDisabled()
         .focusable(false)

@@ -2,7 +2,7 @@ import BacklogBuddyCore
 import SwiftUI
 
 /// The selected work item, in a panel on the right that sits on the window's themed background like the
-/// sidebar, with its parts on Liquid Glass. Details edits the task; History lists every change.
+/// sidebar, its parts in flat rounded groups. Details edits the task; History lists every change.
 struct TaskPanel: View {
     let model: AppModel
     let task: TaskItem
@@ -20,17 +20,14 @@ struct TaskPanel: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                GlassTabs(selection: $tab, options: Tab.allCases.map { ($0, $0.rawValue) })
+                SegmentedTabs(selection: $tab, options: Tab.allCases.map { ($0, $0.rawValue) })
                 Button {
                     model.openInSheet(task)
                 } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
-                        .liquidGlass(in: Circle(), interactive: true)
                 }
-                .buttonStyle(.plain)
+                .pushButton()
                 .focusEffectDisabled()
                 .help("Open in a Larger Window (⌘O)")
                 Button {
@@ -38,11 +35,8 @@ struct TaskPanel: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
-                        .liquidGlass(in: Circle(), interactive: true)
                 }
-                .buttonStyle(.plain)
+                .pushButton()
                 .focusEffectDisabled()
                 .help("Close (Escape)")
             }
@@ -102,7 +96,7 @@ struct TaskDetailView: View {
     private var details: some View {
         ScrollView {
             VStack(spacing: 10) {
-                GlassGroup {
+                PanelGroup {
                     VStack(alignment: .leading, spacing: 8) {
                         breadcrumb
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -116,10 +110,10 @@ struct TaskDetailView: View {
                     .padding(12)
                 }
 
-                GlassGroup {
+                PanelGroup {
                     VStack(spacing: 0) {
                         PropertyRow("Status", symbol: "circle.dashed") {
-                            GlassPicker("Status", selection: laneSelection) {
+                            ValuePicker("Status", selection: laneSelection) {
                                 ForEach(lanes, id: \.id) { lane in
                                     Label(lane.name, systemImage: lane.status.symbol).tag(lane.id)
                                 }
@@ -130,7 +124,7 @@ struct TaskDetailView: View {
                             }
                         }
                         PropertyRow("Type", symbol: "square.grid.2x2") {
-                            GlassPicker("Type", selection: $draft.kind) {
+                            ValuePicker("Type", selection: $draft.kind) {
                                 ForEach(TaskKind.all, id: \.self) { kind in
                                     Label(kind.title, systemImage: kind.symbol).tag(kind)
                                 }
@@ -139,7 +133,7 @@ struct TaskDetailView: View {
                             }
                         }
                         PropertyRow("Priority", symbol: "cellularbars") {
-                            GlassPicker("Priority", selection: $draft.priority) {
+                            ValuePicker("Priority", selection: $draft.priority) {
                                 ForEach(Priority.all, id: \.self) { Text($0.title).tag($0) }
                             } current: {
                                 Text(draft.priority.title)
@@ -147,11 +141,11 @@ struct TaskDetailView: View {
                         }
                         PropertyRow("Labels", symbol: "tag", wraps: true) { labelEditor }
                         PropertyRow("Due date", symbol: "calendar") {
-                            GlassDatePicker(day: $draft.dueDate)
+                            DueDatePicker(day: $draft.dueDate)
                         }
                         PropertyRow("Module", symbol: "shippingbox", isLast: task.agent.isEmpty) {
                             let modules = model.modules(forProject: task.projectId)
-                            GlassPicker("Module", selection: $draft.moduleId) {
+                            ValuePicker("Module", selection: $draft.moduleId) {
                                 Text("None").tag(String?.none)
                                 ForEach(modules, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                             } current: {
@@ -164,13 +158,13 @@ struct TaskDetailView: View {
                     }
                 }
 
-                GlassGroup {
+                PanelGroup {
                     TaskCommitFields(model: model, projectID: task.projectId,
                                      commitID: $draft.commitId, commitDate: $draft.commitDate,
                                      completedAt: task.completedAt, onSubmit: saveText)
                 }
 
-                GlassGroup {
+                PanelGroup {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("Notes")
@@ -231,7 +225,7 @@ struct TaskDetailView: View {
             } label: {
                 Text("\(task.agent) · \(task.agentSession.title)")
             }
-            .glassMenu()
+            .pushMenu()
             .help("Held by \(task.agent). Release it so another agent can claim it.")
         } else {
             Text(task.agentSession == .idle ? "\(task.agent) · Idle" : task.agent)
@@ -288,7 +282,7 @@ struct TaskDetailView: View {
             } label: {
                 Image(systemName: "doc.on.doc")
             }
-            .glassButton(circle: true)
+            .pushButton()
             .controlSize(.mini)
             .help("Copy ID")
         }
@@ -318,7 +312,7 @@ struct TaskDetailView: View {
             } label: {
                 Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
             }
-            .glassMenu(circle: true)
+            .pushMenu()
             .controlSize(.small)
             .fixedSize()
             .help("Add or remove labels")
@@ -357,7 +351,7 @@ struct TaskHistoryView: View {
             } else {
                 LazyVStack(spacing: 8) {
                     ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
-                        GlassGroup { ChangeRow(change: change) }
+                        PanelGroup { ChangeRow(change: change) }
                     }
                 }
                 .padding(.horizontal, 12)
@@ -444,21 +438,20 @@ private struct ChangeRow: View {
     }
 }
 
-/// A rounded Liquid Glass group, like the sidebar's controls.
-struct GlassGroup<Content: View>: View {
+/// A rounded group of the task panel, on the content surface (`contentSurface`), like Home's cards.
+struct PanelGroup<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
-/// Details and History as a glass track with a sliding selection, like the sidebar's glass controls.
-/// A menu picker drawn as a glass capsule showing the current value. The options are a regular picker
+/// A menu picker drawn as a push button showing the current value. The options are a regular picker
 /// inside the menu, so they keep their checkmarks and keyboard handling.
-private struct GlassPicker<Value: Hashable, Options: View, Current: View>: View {
+private struct ValuePicker<Value: Hashable, Options: View, Current: View>: View {
     let title: String
     @Binding var selection: Value
     @ViewBuilder let options: () -> Options
@@ -487,7 +480,7 @@ private struct GlassPicker<Value: Hashable, Options: View, Current: View>: View 
                     .foregroundStyle(.secondary)
             }
         }
-        .glassMenu()
+        .pushMenu()
         .controlSize(.small)
         .accessibilityLabel(title)
     }
@@ -502,7 +495,7 @@ private struct SaveTextButton: View {
             Image(systemName: "checkmark")
                 .font(.system(size: 10, weight: .bold))
         }
-        .glassButton(prominent: true)
+        .pushButton(prominent: true)
         .controlSize(.small)
         .help("Save")
         .transition(.scale.combined(with: .opacity))

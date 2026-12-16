@@ -242,162 +242,80 @@ struct LabelChip: View {
 }
 
 extension View {
-    /// Liquid Glass on macOS 26 and later (the regular material on macOS 15), or solid when Settings >
-    /// Appearance > Interface style says so. `style` overrides the setting: board cards pass their own.
-    func liquidGlass(
-        in shape: some InsettableShape, interactive: Bool = false, tint: Color? = nil,
-        isPressed: Bool = false, style: SurfaceStyle? = nil
-    ) -> some View {
-        modifier(GlassSurface(shape: shape, isInteractive: interactive, tint: tint, isPressed: isPressed, style: style))
-    }
-
-    /// A Liquid Glass capsule button on macOS 26 and later (`GlassCapsuleButtonStyle`), bordered before.
-    /// Prominent, for a view's main action, makes the label bolder (and bordered-prominent before 26).
-    /// Circle, for an icon-only label, makes it round.
+    /// Liquid Glass on macOS 26 and later (the regular material on macOS 15). Only for what floats above
+    /// content: the ⌘K panel, and board cards set to Liquid Glass (Settings > Board > Cards).
     @ViewBuilder
-    func glassButton(prominent: Bool = false, circle: Bool = false) -> some View {
+    func liquidGlass(in shape: some InsettableShape, interactive: Bool = false, tint: Color? = nil) -> some View {
         if #available(macOS 26, *) {
-            buttonStyle(GlassCapsuleButtonStyle(prominent: prominent, isCircle: circle))
+            glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
         } else {
-            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+            background(.regularMaterial, in: shape)
         }
     }
 
-    /// A menu shown as a glass button, like `glassButton()`.
+    /// A standard macOS push button (bordered), the way Apple's own apps draw buttons in content, icon-only
+    /// ones included. Prominent, for a view's one main action, is the accent-filled default style.
     @ViewBuilder
-    func glassMenu(prominent: Bool = false, circle: Bool = false) -> some View {
-        if #available(macOS 26, *) {
-            menuStyle(.button)
-                .buttonStyle(GlassCapsuleButtonStyle(prominent: prominent, isCircle: circle))
-                .menuIndicator(.hidden)
-                .fixedSize()
-        } else {
-            menuStyle(.button)
-                .buttonStyle(.bordered)
-                .menuIndicator(.hidden)
-                .fixedSize()
-        }
+    func pushButton(prominent: Bool = false) -> some View {
+        if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+    }
+
+    /// A menu shown as a push button, like `pushButton()`.
+    func pushMenu(prominent: Bool = false) -> some View {
+        menuStyle(.button)
+            .pushButton(prominent: prominent)
+            .menuIndicator(.hidden)
+            .fixedSize()
     }
 }
 
-/// What `liquidGlass` puts behind a view: Liquid Glass, or solid like a solid board card (`CardSurface`):
-/// the control background and a hairline around it, a little darker while pressed.
-private struct GlassSurface<S: InsettableShape>: ViewModifier {
-    let shape: S
-    let isInteractive: Bool
-    let tint: Color?
-    let isPressed: Bool
-    /// `nil` follows Settings > Appearance > Interface style.
-    let style: SurfaceStyle?
-    @AppStorage(SettingKey.interfaceStyle) private var interfaceStyle: SurfaceStyle = .glass
+extension View {
+    /// The surface of content: the cards on Home, Overview, Modules, and Labels, and the task panel's
+    /// groups. Apple keeps Liquid Glass for the controls and navigation that float above content, and
+    /// glass on content (or glass inside glass) reads as a heavy bevel, so content sits on a flat fill
+    /// with a hairline rim, the same in either interface style.
+    func contentSurface(in shape: some InsettableShape) -> some View {
+        background(shape.inset(by: 1).fill(Color.contentSurface))
+            .background(shape.fill(.separator))
+    }
 
-    func body(content: Content) -> some View {
-        switch style ?? interfaceStyle {
-        case .glass:
-            if #available(macOS 26, *) {
-                content.glassEffect(Glass.regular.tint(tint).interactive(isInteractive), in: shape)
-            } else {
-                content.background(.regularMaterial, in: shape)
-            }
-        case .solid:
-            // The hairline is the rim of a second fill, not a stroke: a cached window image
-            // (`tools/snap.sh`) draws a stroked capsule's curves fainter than its straight runs.
-            content
-                .background(shape.inset(by: 1).fill(Color(nsColor: .controlBackgroundColor)))
-                .background(shape.fill(.separator))
-                .overlay {
-                    if isPressed { shape.fill(Color.primary.opacity(0.08)) }
-                }
-        }
+    /// A row's highlight in the sidebar or inside a card: selected, hovered, or neither. A flat tint
+    /// of the text color, so it suits any project theme, like Finder's and Mail's sidebar selection.
+    func rowHighlight(in shape: some Shape, isSelected: Bool, isHovered: Bool = false) -> some View {
+        background(shape.fill(Color.primary.opacity(isSelected ? 0.1 : isHovered ? 0.06 : 0)))
     }
 }
 
-/// A label on a capsule of Liquid Glass (the regular material before macOS 26), sized by the control
-/// size. Icon-only labels come out round. The look of every glass button and glass menu in the app.
-/// Prominent (a view's main action) is the same clear glass with a bolder label: no accent color.
-struct GlassCapsule<Label: View>: View {
-    var prominent = false
-    var isPressed = false
-    /// For icon-only labels: a circle as tall as the capsule would be.
-    var isCircle = false
-    @ViewBuilder let label: () -> Label
-    @Environment(\.controlSize) private var controlSize
-    @Environment(\.isEnabled) private var isEnabled
-
-    private var height: CGFloat {
-        switch controlSize {
-        case .mini, .small: 24
-        case .large, .extraLarge: 34
-        default: 28
-        }
-    }
-
-    var body: some View {
-        label()
-            .font((controlSize == .large || controlSize == .extraLarge ? Font.body : .callout).weight(prominent ? .semibold : .medium))
-            .lineLimit(1)
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, isCircle ? 0 : height * 0.42)
-            .frame(minWidth: height, minHeight: height)
-            // A circle is exactly as wide as it is tall, whatever the label measures.
-            .frame(width: isCircle ? height : nil, height: isCircle ? height : nil)
-            .contentShape(Capsule())
-            .liquidGlass(in: Capsule(), interactive: true, isPressed: isPressed)
-            .opacity(isEnabled ? 1 : 0.45)
-            .scaleEffect(isPressed ? 0.97 : 1)
-    }
+extension Color {
+    /// A content card's fill: the control background in light mode (white on the page), a faint
+    /// lift in dark mode, where the control background is as dark as the page.
+    static let contentSurface = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(white: 1, alpha: 0.05)
+            : .controlBackgroundColor
+    })
 }
 
-/// Buttons as `GlassCapsule`s. Use `glassButton()`, which keeps bordered buttons before macOS 26.
-struct GlassCapsuleButtonStyle: ButtonStyle {
-    var prominent = false
-    var isCircle = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        GlassCapsule(prominent: prominent, isPressed: configuration.isPressed, isCircle: isCircle) { configuration.label }
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-/// A row of choices on a glass capsule, the chosen one on an accent thumb that slides between them:
-/// the task panel's Details and History, the icon picker's Symbols and Emoji.
-struct GlassTabs<Value: Hashable>: View {
+/// A row of choices, the system segmented control: the task panel's Details and History, the icon
+/// picker's Emoji and Icon.
+struct SegmentedTabs<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, title: String)]
-    @Namespace private var thumb
 
     var body: some View {
-        HStack(spacing: 0) {
+        Picker("", selection: $selection) {
             ForEach(options, id: \.value) { option in
-                let isSelected = option.value == selection
-                Button {
-                    withAnimation(.snappy(duration: 0.25)) { selection = option.value }
-                } label: {
-                    Text(option.title)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 22)
-                        .background {
-                            if isSelected {
-                                Capsule().fill(Color.accentColor).matchedGeometryEffect(id: "thumb", in: thumb)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                Text(option.title).tag(option.value)
             }
         }
-        .padding(2)
-        .liquidGlass(in: Capsule(), interactive: true)
-        .accessibilityElement(children: .contain)
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: .infinity)
     }
 }
 
-/// A date on a glass capsule; a click opens a calendar beside it, with Today and No Due Date.
-struct GlassDatePicker: View {
+/// A date on a push button; a click opens a calendar beside it, with Today and No Due Date.
+struct DueDatePicker: View {
     @Binding var day: String?
     @ViewState private var isPicking = false
 
@@ -412,7 +330,7 @@ struct GlassDatePicker: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .glassButton()
+        .pushButton()
         .controlSize(.small)
         .accessibilityLabel("Due date")
         // To the left: the date sits at the panel's right edge, so below would run off the window.
@@ -428,7 +346,7 @@ struct GlassDatePicker: View {
                         Button("No Due Date") { pick(nil) }
                     }
                 }
-                .glassButton()
+                .pushButton()
                 .controlSize(.small)
             }
             .padding(12)
